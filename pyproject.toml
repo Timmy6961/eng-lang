@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eng-lang"
+version = "1.0.0"
+description = "ENG — A plain-English programming language for everyone."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "ENG Language Contributors"}]
+keywords = ["programming-language", "english", "beginner", "interpreter", "cli"]
+dependencies = []
+
+[project.optional-dependencies]
+discord = ["discord.py>=2.3.0"]
+dev = ["pytest>=7.4.0"]
+
+[project.scripts]
+eng = "eng.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["eng*"]

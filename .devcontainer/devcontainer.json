@@ -1,0 +1,26 @@
+{
+  "name": "ENG Programming Language",
+  "image": "mcr.microsoft.com/devcontainers/python:3.11",
+  "postCreateCommand": "pip install -e . && for dir in \"$HOME/.vscode-remote/extensions\" \"$HOME/.vscode-server/extensions\" \"$HOME/.vscode/extensions\"; do mkdir -p \"$dir\" && ln -sfn \"$(pwd)/vscode-eng\" \"$dir/eng-lang.eng-language-1.0.0\"; done",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": {
+      "label": "ENG Web Server",
+      "onAutoForward": "notify"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "files.associations": {
+          "*.eng": "eng"
+        },
+        "[eng]": {
+          "editor.tabSize": 4,
+          "editor.insertSpaces": true,
+          "editor.detectIndentation": false
+        }
+      }
+    }
+  }
+}

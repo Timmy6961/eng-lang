@@ -1,0 +1,16 @@
+# A working Discord bot in ~12 lines of plain English!
+# 1. Install discord.py:  pip install discord.py
+# 2. Set your bot token:  export DISCORD_TOKEN="your-bot-token-here"
+# 3. Run your bot:        eng examples/discord_bot.eng
+
+connect to discord with token from environment "DISCORD_TOKEN"
+
+when someone says "ping" in chat:
+    reply with "Pong! Hello, {author}!"
+
+when someone sends a message starting with "!dice" in chat:
+    pick a random number from 1 to 6 as roll
+    reply with "{author} rolled a {roll}!"
+
+when someone sends a message starting with "!hello" in chat:
+    reply with "Hey {author}, you said: {message}"

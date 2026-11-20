@@ -1,0 +1,81 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "ENG",
+  "scopeName": "source.eng",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#booleans" },
+    { "include": "#control-keywords" },
+    { "include": "#action-keywords" },
+    { "include": "#power-keywords" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.eng",
+          "match": "#.*$"
+        },
+        {
+          "name": "comment.line.note.eng",
+          "match": "(?i)^\\s*note:.*$"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.eng",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.eng",
+          "match": "\\\\."
+        },
+        {
+          "name": "meta.embedded.expression.eng",
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": { "name": "punctuation.section.interpolation.begin.eng" }
+          },
+          "endCaptures": {
+            "0": { "name": "punctuation.section.interpolation.end.eng" }
+          },
+          "patterns": [
+            {
+              "name": "variable.other.interpolated.eng",
+              "match": "[A-Za-z_][A-Za-z0-9_.'\\s]*"
+            }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.eng",
+      "match": "\\b\\d+(?:\\.\\d+)?\\b"
+    },
+    "booleans": {
+      "name": "constant.language.boolean.eng",
+      "match": "(?i)\\b(true|false|yes|no)\\b"
+    },
+    "control-keywords": {
+      "name": "keyword.control.eng",
+      "match": "(?i)\\b(if|otherwise\\s+if|otherwise|else\\s+if|else|repeat\\s+while|repeat|while|times|for\\s+each|stop\\s+loop|break|give\\s+back|return|when\\s+someone\\s+visits|when\\s+someone\\s+says|when\\s+someone\\s+sends\\s+a\\s+message\\s+starting\\s+with|when|to|do)\\b"
+    },
+    "action-keywords": {
+      "name": "keyword.other.statement.eng",
+      "match": "(?i)\\b(remember\\s+that|remember|set|let|create|add|increase|give|subtract|decrease|take|multiply|divide|pick\\s+a\\s+random\\s+number|pick\\s+a\\s+random\\s+item|a\\s+random\\s+number|a\\s+random\\s+item|a\\s+list\\s+of|an\\s+empty\\s+list|say|print|show|display|ask|and\\s+remember\\s+it\\s+as|and\\s+remember\\s+as|wait|pause\\s+for|seconds?|put|remove)\\b"
+    },
+    "power-keywords": {
+      "name": "support.function.builtin.eng",
+      "match": "(?i)\\b(get\\s+data\\s+from|start\\s+a\\s+web\\s+server\\s+on\\s+port|send\\s+back|connect\\s+to\\s+discord\\s+with\\s+token\\s+from\\s+environment|connect\\s+to\\s+discord\\s+with\\s+token|reply\\s+with|in\\s+chat)\\b"
+    },
+    "operators": {
+      "name": "keyword.operator.eng",
+      "match": "(?i)\\b(is\\s+equal\\s+to|does\\s+not\\s+equal|is\\s+greater\\s+than|is\\s+more\\s+than|is\\s+less\\s+than|is\\s+at\\s+least|is\\s+at\\s+most|is\\s+above|is\\s+under|is\\s+below|is\\s+not|isn't|equals|contains|includes|and|or|not|is|be|to|as|by|from|in|into|with|between)\\b|[+\\-*/%]"
+    }
+  }
+}

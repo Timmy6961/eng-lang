@@ -1,0 +1,16 @@
+# A working local REST API server in ~10 lines of plain English!
+# Run with: eng examples/web_api.eng
+# Then visit: http://localhost:8080/ or http://localhost:8080/hello/Alice
+
+start a web server on port 8080
+
+when someone visits "/":
+    send back "Welcome to the ENG Web API! Try visiting /hello/YourName or /quote"
+
+when someone visits "/hello/{name}":
+    send back "Hello, {name}! This response was built in plain English."
+
+when someone visits "/quote":
+    remember quotes is a list of "Keep it simple.", "Anyone can code in English.", "Small steps build big things."
+    pick a random item from quotes as chosen
+    send back chosen

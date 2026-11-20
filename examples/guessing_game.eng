@@ -1,0 +1,21 @@
+# Number Guessing Game in plain English!
+
+say "Welcome to the ENG Number Guessing Game!"
+say "I'm thinking of a number between 1 and 20."
+
+pick a random number from 1 to 20 as secret
+remember tries is 0
+remember won is no
+
+repeat while won is no:
+    ask "Take a guess:" and remember it as guess
+    increase tries by 1
+
+    if guess is secret:
+        say "You got it in {tries} tries! The number was {secret}."
+        set won to yes
+        stop loop
+    otherwise if guess is less than secret:
+        say "Too low! Try a bigger number."
+    otherwise:
+        say "Too high! Try a smaller number."

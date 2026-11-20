@@ -1,0 +1,35 @@
+{
+  "name": "eng-language",
+  "displayName": "ENG Programming Language",
+  "description": "Syntax highlighting and language support for ENG (.eng) — the plain-English programming language.",
+  "version": "1.0.0",
+  "publisher": "eng-lang",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "eng",
+        "aliases": [
+          "ENG",
+          "eng"
+        ],
+        "extensions": [
+          ".eng"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "eng",
+        "scopeName": "source.eng",
+        "path": "./syntaxes/eng.tmLanguage.json"
+      }
+    ]
+  }
+}

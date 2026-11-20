@@ -1,0 +1,28 @@
+# Welcome to ENG — the plain-English programming language!
+note: Capitalization doesn't matter outside quotes, and trailing periods are optional.
+
+Remember that name is "Alex".
+Set price to 12.
+Let tax be 3.
+Create total as price + tax.
+
+Say "Hello, {name}! Welcome to ENG."
+Display "Your item costs {price} plus {tax} tax, for a total of {total}."
+
+Remember score is 5.
+Add 10 to score.
+Multiply score by 2.
+Say "Your bonus score is now {score}!"
+
+If score is greater than 25:
+    Say "Amazing job, {name}! You unlocked Gold Tier."
+Otherwise if score is at least 15:
+    Say "Nice work! You unlocked Silver Tier."
+Otherwise:
+    Say "Keep practicing, you've got this!"
+
+Remember snacks is a list of "apple", "granola", "chocolate".
+Add "pretzels" to snacks.
+Say "Packing snacks:"
+For each snack in snacks:
+    Say "  - {snack}"
