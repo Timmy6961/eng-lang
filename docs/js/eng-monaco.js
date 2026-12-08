@@ -106,7 +106,7 @@ export function registerEngLanguage(monaco) {
 
         // Control keywords
         [
-          /\b(?:when\s+someone\s+sends\s+a\s+message\s+starting\s+with|when\s+someone\s+visits|when\s+someone\s+says|otherwise\s+if|else\s+if|repeat\s+while|for\s+each|stop\s+the\s+loop|stop\s+loop|give\s+back|if|otherwise|else|repeat|while|times?|break|return|when|to|do)\b/,
+          /\b(?:when\s+the\s+user\s+presses|when\s+the\s+user\s+clicks(?:\s+the\s+canvas)?|when\s+someone\s+sends\s+a\s+message\s+starting\s+with|when\s+someone\s+visits|when\s+someone\s+says|otherwise\s+if|else\s+if|repeat\s+while|for\s+each|stop\s+the\s+loop|stop\s+loop|give\s+back|every|milliseconds?|if|otherwise|else|repeat|while|times?|break|return|when|to|do)\b/,
           'keyword.control',
         ],
 

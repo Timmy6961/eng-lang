@@ -188,6 +188,145 @@ when someone sends a message starting with "!hello" in chat:
     reply with "Hey {author}, you said: {message}"
 `,
 
+  'examples/catch_the_star.eng': `# Playable Mini-Game: Catch the Star!
+# Click Run, then use Arrow Keys (or the on-screen D-pad) to catch the gold star!
+
+remember player_x is 240
+remember player_y is 120
+remember star_x is 120
+remember star_y is 90
+remember score is 0
+
+to draw_game:
+    clear the screen
+    set background to "#0f172a"
+    draw a "#facc15" circle at star_x, star_y with size 14
+    draw a "#38bdf8" circle at player_x, player_y with size 20
+    draw text "Score: {score}  |  Use Arrow Keys!" at 14, 26 in "#f8fafc"
+
+to check_catch:
+    set dx to player_x - star_x
+    set dy to player_y - star_y
+    if dx is greater than -30 and dx is less than 30 and dy is greater than -30 and dy is less than 30:
+        add 1 to score
+        play a "win" sound
+        pick a random number from 40 to 440 as star_x
+        pick a random number from 45 to 205 as star_y
+        say "Caught a star! Score: {score}"
+
+do draw_game
+
+when the user presses "left":
+    subtract 18 from player_x
+    if player_x is less than 20:
+        set player_x to 20
+    do check_catch
+    do draw_game
+
+when the user presses "right":
+    add 18 to player_x
+    if player_x is greater than 460:
+        set player_x to 460
+    do check_catch
+    do draw_game
+
+when the user presses "up":
+    subtract 18 from player_y
+    if player_y is less than 20:
+        set player_y to 20
+    do check_catch
+    do draw_game
+
+when the user presses "down":
+    add 18 to player_y
+    if player_y is greater than 220:
+        set player_y to 220
+    do check_catch
+    do draw_game
+`,
+
+  'examples/pixel_painter.eng': `# Interactive Canvas Painter!
+# Click Run, then click anywhere on the Canvas to paint colorful dots!
+
+remember colors is a list of "#38bdf8", "#facc15", "#4ade80", "#f472b6", "#fb923c"
+remember dots is 0
+
+clear the screen
+set background to "#0f172a"
+draw text "Click anywhere on the canvas to paint!" at 70, 125 in "#94a3b8"
+
+when the user clicks the canvas:
+    if dots is 0:
+        clear the screen
+        set background to "#0f172a"
+    add 1 to dots
+    pick a random item from colors as brush
+    pick a random number from 10 to 26 as radius
+    draw a brush circle at mouse_x, mouse_y with size radius
+    play a "pop" sound
+`,
+
+  'examples/live_joke_api.eng': `# Real Live Public Web API Demo!
+# Fetches a real random joke from the internet in 1 line of plain English.
+
+say "Fetching a fresh joke from the web..."
+get data from "https://official-joke-api.appspot.com/random_joke" as joke
+
+say ""
+say "{joke.setup}"
+speak "{joke.setup}"
+wait 2 seconds
+
+say "{joke.punchline}"
+speak "{joke.punchline}"
+play a "chime" sound
+`,
+
+  'examples/study_timer.eng': `# Voice Study / Focus Countdown Timer in ENG!
+# Change seconds_left to 1500 for a full 25-minute Pomodoro timer.
+
+remember seconds_left is 5
+say "Focus timer started for {seconds_left} seconds!"
+speak "Focus timer started!"
+
+repeat while seconds_left is greater than 0:
+    say "  {seconds_left} seconds remaining..."
+    wait 1 second
+    decrease seconds_left by 1
+
+play a "win" sound
+speak "Time is up! Great focus session!"
+say "Time is up! Great focus session!"
+`,
+
+  'examples/quiz_game.eng': `# Interactive ENG Trivia Quiz Game!
+
+remember score is 0
+say "=== Welcome to the ENG Trivia Quiz ==="
+
+ask "1. What is 9 * 8?" and remember it as a1
+if a1 is 72:
+    say "Correct!"
+    add 1 to score
+    play a "win" sound
+otherwise:
+    say "Close! 9 * 8 is 72."
+    play a "error" sound
+
+ask "2. Which planet is known as the Red Planet?" and remember it as a2
+set a2_low to lowercase of a2
+if a2_low contains "mars":
+    say "Correct!"
+    add 1 to score
+    play a "win" sound
+otherwise:
+    say "It is Mars!"
+    play a "error" sound
+
+say ""
+say "Final Score: {score} / 2"
+`,
+
   'playground.eng': `# Your ENG Playground
 # Write plain English sentences and press Ctrl+Enter (or click Run) to execute!
 
@@ -201,6 +340,33 @@ for each lang in languages:
     say "  * Coding in {lang}!"
 `,
 };
+
+export const WELCOME_TEMPLATES = [
+  {
+    file: 'examples/catch_the_star.eng',
+    tag: 'PLAYABLE GAME',
+    title: 'Catch the Star',
+    desc: 'Move with Arrow keys or D-pad on the Canvas to catch stars with live sound effects.',
+  },
+  {
+    file: 'examples/live_joke_api.eng',
+    tag: 'LIVE WEB API',
+    title: 'Random Joke Fetcher',
+    desc: 'Fetches real JSON from a public API in 1 line of English and reads the joke out loud.',
+  },
+  {
+    file: 'examples/pixel_painter.eng',
+    tag: 'INTERACTIVE ART',
+    title: 'Canvas Pixel Painter',
+    desc: 'Click anywhere on the Canvas to paint colorful shapes with randomized brush sizes.',
+  },
+  {
+    file: 'examples/discord_bot.eng',
+    tag: 'BOT SIMULATOR',
+    title: 'Discord Bot in 12 Lines',
+    desc: 'Build chat commands in plain English and test them live in the built-in Simulator.',
+  },
+];
 
 export const LESSONS = [
   {

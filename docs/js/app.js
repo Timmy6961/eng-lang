@@ -18,18 +18,25 @@ import {
   parseSource,
 } from './eng-engine.js';
 import { registerEngLanguage } from './eng-monaco.js';
-import { DEFAULT_FILES, GUIDE_SECTIONS, LESSONS } from './examples.js';
+import { DEFAULT_FILES, GUIDE_SECTIONS, LESSONS, WELCOME_TEMPLATES } from './examples.js';
 import {
   exportStandaloneHtml,
   playEngSound,
   renderCanvasOp,
   speakEngText,
 } from './media-and-export.js';
+import {
+  downloadWorkspaceZip,
+  explainEngProgram,
+  generateEngFromEnglish,
+} from './assistant-and-zip.js';
 
 const STORAGE_FILES_KEY = 'eng_studio_files_v1';
 const STORAGE_SETTINGS_KEY = 'eng_studio_settings_v1';
 const STORAGE_LESSONS_KEY = 'eng_studio_lessons_v1';
 const STORAGE_ENG_DATA_KEY = 'eng_user_storage_v1';
+const STORAGE_WELCOME_KEY = 'eng_studio_seen_welcome_v1';
+const STORAGE_API_KEY = 'eng_studio_gemini_key_v1';
 
 // ---------------------------------------------------------------------------
 // State
@@ -781,6 +788,11 @@ function setRunningUI(running, stepping = false, statusText = null) {
 
 function stopRunning() {
   if (state.currentInterp) state.currentInterp.stop();
+  if (state.activeGameInterp) {
+    state.activeGameInterp.stop();
+    state.activeGameInterp = null;
+  }
+  $('game-dpad').classList.add('hidden');
   if (state.pendingStepResolve) {
     const r = state.pendingStepResolve;
     state.pendingStepResolve = null;
@@ -793,10 +805,11 @@ function stopRunning() {
     res('');
   }
   setDebugHighlight(null);
+  setRunningUI(false, false, 'Ready');
 }
 
 async function runCurrentFile(stepMode = false) {
-  if (state.isRunning) stopRunning();
+  if (state.isRunning || state.activeGameInterp) stopRunning();
 
   $('bottom-panel').classList.remove('collapsed');
   switchPanel(stepMode ? 'variables' : 'terminal');
@@ -810,6 +823,7 @@ async function runCurrentFile(stepMode = false) {
   setRunningUI(true, stepMode, stepMode ? 'Debugging (Paused)...' : `Running ${state.activeFile}...`);
   const startTime = performance.now();
   let drewToCanvas = false;
+  let keptAliveForGame = false;
 
   try {
     const program = parseSource(code);
@@ -861,6 +875,7 @@ async function runCurrentFile(stepMode = false) {
       storageGetFn: engStorageGet,
       storageSetFn: engStorageSet,
       resolveImportFn: resolveWorkspaceImport,
+      onStateChange: (curInterp) => updateVariablesPanel(curInterp),
       onBeforeStatement: stepMode
         ? async (stmt, curInterp) => {
             if (state.stepContinue) return;
@@ -881,7 +896,23 @@ async function runCurrentFile(stepMode = false) {
     updateVariablesPanel(interp);
     setDebugHighlight(null);
 
-    if (interp.webServer && interp.webServer.routes.length > 0) {
+    if (interp.hasInteractiveGame()) {
+      keptAliveForGame = true;
+      state.activeGameInterp = interp;
+      $('badge-canvas').classList.remove('hidden');
+      $('canvas-hint').classList.add('hidden');
+      if (interp.keyHandlers.length > 0) {
+        $('game-dpad').classList.remove('hidden');
+      }
+      switchPanel('canvas');
+      setRunningUI(true, false, 'Game Live — Arrow keys / click Canvas (Stop to end)');
+      appendTermLine('Game is LIVE! Use Arrow keys, D-pad, or click the Canvas. Click Stop to end.', 'term-success');
+      interp.startGameLoops((err) => {
+        appendTermLine(err instanceof EngError ? err.formatFriendly() : String(err), 'term-error');
+        stopRunning();
+      });
+      setTimeout(() => $('eng-canvas').focus(), 40);
+    } else if (interp.webServer && interp.webServer.routes.length > 0) {
       activateWebSimulator(interp);
       appendTermLine(
         `[ENG Web Server] Listening on simulated http://localhost:${interp.webServer.port} with ${interp.webServer.routes.length} route(s).`,
@@ -917,7 +948,9 @@ async function runCurrentFile(stepMode = false) {
     state.pendingInputResolve = null;
     state.pendingStepResolve = null;
     $('terminal-input-row').classList.add('hidden');
-    setRunningUI(false, false, 'Ready');
+    if (!keptAliveForGame) {
+      setRunningUI(false, false, 'Ready');
+    }
   }
 }
 
@@ -1522,7 +1555,8 @@ function bindEvents() {
     applyTheme(state.settings.theme === 'dark' ? 'light' : 'dark')
   );
   $('btn-command-palette').addEventListener('click', openPalette);
-  $('btn-new-file-top').addEventListener('click', () => createNewFile());
+  $('btn-open-welcome').addEventListener('click', openWelcomeModal);
+  $('btn-run-locally').addEventListener('click', openLocalModal);
   $('btn-toggle-learn-top').addEventListener('click', () => switchSidebarView('learn'));
   $('btn-toggle-guide-top').addEventListener('click', () => switchSidebarView('guide'));
 
@@ -1726,6 +1760,163 @@ function updatePaletteSelection() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Welcome Showcase Modal, Run Locally + ZIP Modal, ENG Assistant & Game Input
+// ---------------------------------------------------------------------------
+
+function openWelcomeModal() {
+  const grid = $('welcome-templates-grid');
+  grid.innerHTML = WELCOME_TEMPLATES.map(
+    (t) => `
+    <button class="template-card" data-file="${escapeHtml(t.file)}">
+      <span class="template-tag">${escapeHtml(t.tag)}</span>
+      <span class="template-name">${escapeHtml(t.title)}</span>
+      <span class="template-desc">${escapeHtml(t.desc)}</span>
+    </button>`
+  ).join('');
+
+  grid.querySelectorAll('.template-card').forEach((card) => {
+    card.addEventListener('click', () => {
+      closeWelcomeModal();
+      openFile(card.dataset.file);
+      runCurrentFile(false);
+    });
+  });
+
+  $('welcome-modal').classList.remove('hidden');
+}
+
+function closeWelcomeModal() {
+  $('welcome-modal').classList.add('hidden');
+  try {
+    localStorage.setItem(STORAGE_WELCOME_KEY, '1');
+  } catch {
+    // ignore
+  }
+}
+
+function openLocalModal() {
+  $('local-run-cmd').textContent = `eng ${state.activeFile}`;
+  $('local-modal').classList.remove('hidden');
+}
+
+function closeLocalModal() {
+  $('local-modal').classList.add('hidden');
+}
+
+function bindExtras() {
+  // Welcome modal
+  $('btn-close-welcome').addEventListener('click', closeWelcomeModal);
+  $('btn-welcome-start').addEventListener('click', closeWelcomeModal);
+  $('btn-welcome-learn').addEventListener('click', () => {
+    closeWelcomeModal();
+    switchSidebarView('learn');
+  });
+  $('welcome-modal').addEventListener('click', (e) => {
+    if (e.target === $('welcome-modal')) closeWelcomeModal();
+  });
+
+  // Run Locally + ZIP modal
+  $('btn-close-local').addEventListener('click', closeLocalModal);
+  $('local-modal').addEventListener('click', (e) => {
+    if (e.target === $('local-modal')) closeLocalModal();
+  });
+  $('btn-download-zip').addEventListener('click', () => {
+    downloadWorkspaceZip(state.files);
+    showToast('Downloaded eng-workspace.zip!');
+  });
+
+  // ENG Assistant
+  const apiInput = $('assistant-api-key');
+  try {
+    apiInput.value = localStorage.getItem(STORAGE_API_KEY) || '';
+  } catch {
+    // ignore
+  }
+  apiInput.addEventListener('change', () => {
+    try {
+      localStorage.setItem(STORAGE_API_KEY, apiInput.value.trim());
+    } catch {
+      // ignore
+    }
+  });
+
+  let lastGeneratedCode = '';
+  $('btn-assistant-gen').addEventListener('click', async () => {
+    const prompt = $('assistant-prompt').value.trim();
+    if (!prompt) {
+      showToast('Describe what you want to build first!');
+      return;
+    }
+    const btn = $('btn-assistant-gen');
+    btn.textContent = 'Generating...';
+    lastGeneratedCode = await generateEngFromEnglish(prompt, apiInput.value);
+    btn.textContent = 'Generate ENG';
+    $('assistant-output').textContent = lastGeneratedCode;
+    $('assistant-result-wrap').classList.remove('hidden');
+  });
+
+  $('btn-assistant-insert').addEventListener('click', () => {
+    if (lastGeneratedCode) {
+      insertAtCursor(lastGeneratedCode);
+      showToast('Inserted generated ENG code!');
+    }
+  });
+
+  $('btn-assistant-newfile').addEventListener('click', () => {
+    if (!lastGeneratedCode) return;
+    const name = `generated_${Date.now().toString().slice(-4)}.eng`;
+    state.files[name] = lastGeneratedCode + '\n';
+    saveFiles();
+    openFile(name);
+    showToast(`Opened ${name}`);
+  });
+
+  $('btn-assistant-explain').addEventListener('click', () => {
+    const points = explainEngProgram(getEditorValue());
+    $('assistant-explain-list').innerHTML = points
+      .map((p) => `<li>${escapeHtml(p)}</li>`)
+      .join('');
+    $('assistant-explain-wrap').classList.remove('hidden');
+  });
+
+  // Playable Game Controls: Canvas Click, Keyboard, On-Screen D-Pad
+  const canvas = $('eng-canvas');
+  canvas.addEventListener('click', (e) => {
+    if (!state.activeGameInterp) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+    state.activeGameInterp.dispatchCanvasClick(x, y);
+  });
+
+  document.querySelectorAll('.dpad-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.activeGameInterp) {
+        state.activeGameInterp.dispatchKey(btn.dataset.key);
+      }
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!state.activeGameInterp) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    // Allow Arrow keys & Space to control game when Canvas is visible and editor is not focused
+    const isEditorFocused = state.editor && state.editor.hasTextFocus && state.editor.hasTextFocus();
+    if (isEditorFocused) return;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+      e.preventDefault();
+    }
+    state.activeGameInterp.dispatchKey(e.key);
+  });
+}
+
+// Register PWA Service Worker
+if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
 // Boot
 loadState();
 applyTheme(state.settings.theme);
@@ -1737,4 +1928,15 @@ renderGuideSidebar();
 renderLessonsSidebar();
 initSashes();
 bindEvents();
+bindExtras();
 initMonaco();
+
+// Show Welcome Showcase on first visit (unless opening a #code= share link)
+try {
+  if (!localStorage.getItem(STORAGE_WELCOME_KEY) && !window.location.hash.startsWith('#code=')) {
+    openWelcomeModal();
+  }
+} catch {
+  // ignore
+}
+

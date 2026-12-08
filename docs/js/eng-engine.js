@@ -706,6 +706,29 @@ export class EngParser {
       ];
     }
 
+    // 9. GAME KEY PRESS: when the user presses "<key>": / when someone presses "<key>":
+    m = headerBody.match(new RegExp(`^when\\s+(?:the\\s+user|someone|player)\\s+presses\\s+${STR_TOKEN}$`));
+    if (m) {
+      const key = strings[parseInt(m[1], 10)].toLowerCase().trim();
+      const [body, nextIdx] = this._parseChildBlock(lines, idx, indent);
+      return [{ type: 'KeyPressEventStmt', line: ln.lineNum, raw: ln.raw, key, body }, nextIdx];
+    }
+
+    // 10. GAME CANVAS CLICK: when the user clicks [the canvas]:
+    if (/^when\s+(?:the\s+user|someone|player)\s+clicks(?:\s+(?:the\s+)?canvas)?$/.test(headerBody)) {
+      const [body, nextIdx] = this._parseChildBlock(lines, idx, indent);
+      return [{ type: 'CanvasClickEventStmt', line: ln.lineNum, raw: ln.raw, body }, nextIdx];
+    }
+
+    // 11. GAME INTERVAL LOOP: every <N> milliseconds: / every <N> seconds:
+    m = headerBody.match(/^every\s+(.+?)\s+(milliseconds?|ms|seconds?)$/);
+    if (m) {
+      const intervalExpr = this._parseExpr(m[1], strings, ln.lineNum, ln.raw);
+      const unit = m[2].startsWith('s') ? 's' : 'ms';
+      const [body, nextIdx] = this._parseChildBlock(lines, idx, indent);
+      return [{ type: 'IntervalLoopStmt', line: ln.lineNum, raw: ln.raw, interval: intervalExpr, unit, body }, nextIdx];
+    }
+
     throw new EngSyntaxError("I didn't understand this block header.", {
       lineNumber: ln.lineNum,
       sourceLine: ln.raw,
@@ -1525,6 +1548,10 @@ export class EngInterpreter {
     this.webServer = null;
     this.discordBot = null;
     this.canvasCommands = [];
+    this.keyHandlers = [];
+    this.clickHandlers = [];
+    this.intervalHandlers = [];
+    this._activeTimers = [];
     this._memoryStorage = new Map();
     this._importedFiles = new Set();
     this._stopped = false;
@@ -1533,6 +1560,18 @@ export class EngInterpreter {
 
   stop() {
     this._stopped = true;
+    for (const id of this._activeTimers) {
+      clearInterval(id);
+    }
+    this._activeTimers = [];
+  }
+
+  hasInteractiveGame() {
+    return (
+      this.keyHandlers.length > 0 ||
+      this.clickHandlers.length > 0 ||
+      this.intervalHandlers.length > 0
+    );
   }
 
   _tick() {
@@ -1919,11 +1958,89 @@ export class EngInterpreter {
         throw new ReplySignal(val);
       }
 
+      case 'KeyPressEventStmt': {
+        this.keyHandlers.push({ key: stmt.key, body: stmt.body });
+        return;
+      }
+
+      case 'CanvasClickEventStmt': {
+        this.clickHandlers.push({ body: stmt.body });
+        return;
+      }
+
+      case 'IntervalLoopStmt': {
+        const rawVal = await this._evalExpr(stmt.interval, env);
+        if (!isRealNumber(rawVal) || rawVal <= 0) {
+          throw new EngRuntimeError(`Interval must be a positive number, not "${rawVal}".`, {
+            lineNumber: stmt.line,
+            sourceLine: stmt.raw,
+          });
+        }
+        const ms = Math.max(16, stmt.unit === 's' ? rawVal * 1000 : rawVal);
+        this.intervalHandlers.push({ ms, body: stmt.body });
+        return;
+      }
+
       default:
         throw new EngRuntimeError(`Unsupported statement type: ${stmt.type}`, {
           lineNumber: stmt.line,
           sourceLine: stmt.raw,
         });
+    }
+  }
+
+  async dispatchKey(rawKey) {
+    if (this._stopped || this.keyHandlers.length === 0) return;
+    const keyMap = {
+      arrowleft: 'left',
+      arrowright: 'right',
+      arrowup: 'up',
+      arrowdown: 'down',
+      ' ': 'space',
+    };
+    const low = String(rawKey).toLowerCase();
+    const norm = keyMap[low] || low;
+    for (const h of this.keyHandlers) {
+      if (h.key === norm || h.key === 'any') {
+        this._steps = 0;
+        this.globalEnv.set('last_key', norm);
+        await this._execBlock(h.body, this.globalEnv);
+        if (this.onStateChange) this.onStateChange(this);
+      }
+    }
+  }
+
+  async dispatchCanvasClick(x, y) {
+    if (this._stopped || this.clickHandlers.length === 0) return;
+    for (const h of this.clickHandlers) {
+      this._steps = 0;
+      this.globalEnv.set('mouse_x', Math.round(x));
+      this.globalEnv.set('mouse_y', Math.round(y));
+      await this._execBlock(h.body, this.globalEnv);
+      if (this.onStateChange) this.onStateChange(this);
+    }
+  }
+
+  startGameLoops(onError = null) {
+    for (const h of this.intervalHandlers) {
+      let busy = false;
+      const id = setInterval(async () => {
+        if (this._stopped || busy) return;
+        busy = true;
+        try {
+          this._steps = 0;
+          await this._execBlock(h.body, this.globalEnv);
+          if (this.onStateChange) this.onStateChange(this);
+        } catch (err) {
+          if (!(err instanceof EngStopSignal)) {
+            this.stop();
+            if (onError) onError(err);
+          }
+        } finally {
+          busy = false;
+        }
+      }, h.ms);
+      this._activeTimers.push(id);
     }
   }
 

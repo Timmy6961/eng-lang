@@ -228,14 +228,18 @@ askForm.addEventListener('submit', (e) => {
   }
 });
 
+let activeInterp = null;
+
 async function runApp() {
+  if (activeInterp) activeInterp.stop();
   outEl.innerHTML = '';
   canvasEl.style.display = 'none';
   try {
-    await runSource(ENG_SOURCE, {
+    activeInterp = await runSource(ENG_SOURCE, {
       outputFn: (m) => writeLine(m, false),
       canvasFn: drawOp,
       speakFn: (t) => { writeLine('[Speak] ' + t); if ('speechSynthesis' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(t)); },
+      soundFn: () => {},
       storageSetFn: (k, v) => localStorage.setItem('eng_app_' + k, JSON.stringify(v)),
       storageGetFn: (k) => { const v = localStorage.getItem('eng_app_' + k); return v ? JSON.parse(v) : undefined; },
       inputFn: (promptText) => new Promise((resolve) => {
@@ -245,10 +249,30 @@ async function runApp() {
         pendingResolve = resolve;
       }),
     });
+    if (activeInterp.hasInteractiveGame()) {
+      canvasEl.style.display = 'block';
+      activeInterp.startGameLoops((err) => writeLine(err.formatFriendly ? err.formatFriendly() : String(err), true));
+    }
   } catch (err) {
     writeLine(err.formatFriendly ? err.formatFriendly() : String(err), true);
   }
 }
+
+window.addEventListener('keydown', (e) => {
+  if (activeInterp && activeInterp.hasInteractiveGame()) {
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+    activeInterp.dispatchKey(e.key);
+  }
+});
+
+canvasEl.addEventListener('click', (e) => {
+  if (activeInterp && activeInterp.hasInteractiveGame()) {
+    const rect = canvasEl.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (canvasEl.width / rect.width);
+    const y = (e.clientY - rect.top) * (canvasEl.height / rect.height);
+    activeInterp.dispatchCanvasClick(x, y);
+  }
+});
 
 document.getElementById('btn-rerun').addEventListener('click', runApp);
 runApp();

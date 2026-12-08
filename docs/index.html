@@ -4,7 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ENG Studio — Plain-English Programming IDE</title>
-  <meta name="description" content="Write and run ENG — the plain-English programming language — right in your browser with a full VS Code-style IDE, visual step debugger, lessons, canvas graphics, REPL, and Web/Discord simulator." />
+  <meta name="description" content="Write and run ENG — the plain-English programming language — right in your browser with a VS Code-style IDE, playable canvas games, lessons, step debugger, and Web/Discord simulator." />
+  <meta name="theme-color" content="#007acc" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="ENG Studio" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://timmy6961.github.io/eng-lang/" />
+  <meta property="og:title" content="ENG Studio — Code Games, APIs & Bots in Plain English" />
+  <meta property="og:description" content="A VS Code-style web IDE for the ENG plain-English programming language. Build playable games, REST APIs, and Discord bots right in your browser." />
+  <meta property="og:image" content="https://timmy6961.github.io/eng-lang/og-preview.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ENG Studio — Plain-English Programming IDE" />
+  <meta name="twitter:description" content="Code playable games, web APIs, and Discord bots in plain everyday English." />
+  <meta name="twitter:image" content="https://timmy6961.github.io/eng-lang/og-preview.jpg" />
+  <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23007ACC'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='700' font-size='13' fill='%23FFFFFF'%3EENG%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -21,10 +34,10 @@
           <h1 class="brand-title">ENG Studio</h1>
         </div>
         <nav class="titlebar-menus" aria-label="Quick actions">
-          <button id="btn-new-file-top" class="menu-btn" title="Create a new .eng file">New File</button>
+          <button id="btn-open-welcome" class="menu-btn" title="Open Templates & Showcase">Templates</button>
           <button id="btn-toggle-learn-top" class="menu-btn" title="Interactive ENG Lessons">Learn</button>
-          <button id="btn-toggle-guide-top" class="menu-btn" title="Open ENG Language Cheat Sheet">Cheat Sheet</button>
-          <a class="menu-btn" href="https://github.com/Timmy6961/eng-lang" target="_blank" rel="noopener noreferrer" title="View ENG on GitHub">GitHub</a>
+          <button id="btn-toggle-guide-top" class="menu-btn" title="Open ENG Language Cheat Sheet">Guide</button>
+          <button id="btn-run-locally" class="menu-btn" title="Download Workspace ZIP & Run Locally">Run Locally</button>
         </nav>
       </div>
 
@@ -88,6 +101,9 @@
           <button class="activity-btn" data-view="learn" title="Interactive ENG Lessons" aria-label="Learn ENG">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>
           </button>
+          <button class="activity-btn" data-view="assistant" title="Plain-English to ENG Assistant" aria-label="ENG Assistant">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>
+          </button>
           <button class="activity-btn" data-view="guide" title="ENG Language Guide & Cheat Sheet" aria-label="ENG Guide">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M8 7h8M8 11h6"/></svg>
           </button>
@@ -144,6 +160,39 @@
             <span id="learn-progress" class="panel-badge">0 / 6</span>
           </div>
           <div id="learn-content" class="guide-content"></div>
+        </section>
+
+        <!-- Plain-English -> ENG Assistant View -->
+        <section id="view-assistant" class="sidebar-view">
+          <div class="sidebar-header">
+            <span class="sidebar-title">ENG ASSISTANT</span>
+          </div>
+          <div class="assistant-wrap">
+            <label class="setting-item">
+              <span>Describe what you want in plain English:</span>
+              <textarea id="assistant-prompt" class="assistant-textarea" placeholder="e.g. make a 10 second countdown timer, build a quiz game, or draw a colorful circle..."></textarea>
+            </label>
+            <div class="lesson-actions">
+              <button id="btn-assistant-gen" class="action-btn action-btn-run">Generate ENG</button>
+              <button id="btn-assistant-explain" class="action-btn">Explain File</button>
+            </div>
+            <div id="assistant-result-wrap" class="hidden">
+              <pre id="assistant-output" class="assistant-output"></pre>
+              <div class="lesson-actions">
+                <button id="btn-assistant-insert" class="mini-btn">Insert at Cursor</button>
+                <button id="btn-assistant-newfile" class="mini-btn">Open in New File</button>
+              </div>
+            </div>
+            <div id="assistant-explain-wrap" class="hidden">
+              <div class="sidebar-title" style="margin-bottom:6px;">PLAIN-ENGLISH SUMMARY</div>
+              <ul id="assistant-explain-list" class="explain-list"></ul>
+            </div>
+            <div class="setting-divider"></div>
+            <label class="setting-item">
+              <span>Optional Gemini API Key (for custom AI generation)</span>
+              <input id="assistant-api-key" type="password" class="ide-input" placeholder="Stored only in your browser..." />
+            </label>
+          </div>
         </section>
 
         <!-- ENG Language Guide View -->
@@ -296,8 +345,17 @@
             <!-- Drawing Canvas View -->
             <div id="panel-canvas" class="panel-view">
               <div class="canvas-wrap">
-                <canvas id="eng-canvas" width="480" height="240"></canvas>
-                <div id="canvas-hint" class="empty-hint">Run <strong>examples/canvas_art.eng</strong> or use <code>draw a "blue" circle at 150, 100 with size 40</code> to paint here!</div>
+                <canvas id="eng-canvas" width="480" height="240" tabindex="0"></canvas>
+                <div id="game-dpad" class="game-dpad hidden" aria-label="Game Controls">
+                  <button class="dpad-btn" data-key="up" title="Up">▲</button>
+                  <div class="game-dpad-row">
+                    <button class="dpad-btn" data-key="left" title="Left">◀</button>
+                    <button class="dpad-btn" data-key="down" title="Down">▼</button>
+                    <button class="dpad-btn" data-key="right" title="Right">▶</button>
+                  </div>
+                  <div class="dpad-label">Arrow keys or tap</div>
+                </div>
+                <div id="canvas-hint" class="empty-hint">Run <strong>examples/catch_the_star.eng</strong> or <strong>examples/canvas_art.eng</strong> to play or paint here!</div>
               </div>
             </div>
 
@@ -383,6 +441,47 @@
     <div class="palette-modal">
       <input id="palette-input" type="text" class="palette-input" placeholder="Type a command or file name..." autocomplete="off" />
       <div id="palette-list" class="palette-list"></div>
+    </div>
+  </div>
+
+  <!-- Welcome & Templates Showcase Modal -->
+  <div id="welcome-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Welcome to ENG Studio">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Welcome to ENG Studio</h2>
+          <p class="modal-sub">Code playable games, web APIs, and Discord bots in plain everyday English — zero setup required. Pick a live template to run immediately:</p>
+        </div>
+        <button id="btn-close-welcome" class="small-icon-btn" title="Close">×</button>
+      </div>
+      <div id="welcome-templates-grid" class="template-grid"></div>
+      <div class="modal-footer">
+        <button id="btn-welcome-learn" class="action-btn">Start Interactive Lessons</button>
+        <button id="btn-welcome-start" class="action-btn action-btn-run">Start Coding</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Run Locally & Workspace ZIP Modal -->
+  <div id="local-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Run ENG Locally">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Run Your ENG Project Locally</h2>
+          <p class="modal-sub">Download your entire ENG Studio workspace as a ZIP file and run real local web servers or live Discord bots with the Python ENG CLI.</p>
+        </div>
+        <button id="btn-close-local" class="small-icon-btn" title="Close">×</button>
+      </div>
+      <div class="sidebar-title">1. INSTALL ENG CLI (PYTHON 3.11+)</div>
+      <pre class="code-block">git clone https://github.com/Timmy6961/eng-lang.git
+cd eng-lang
+pip install -e .</pre>
+      <div class="sidebar-title">2. RUN YOUR CURRENT FILE</div>
+      <pre id="local-run-cmd" class="code-block">eng examples/hello.eng</pre>
+      <div class="modal-footer">
+        <a class="action-btn" href="https://github.com/Timmy6961/eng-lang" target="_blank" rel="noopener noreferrer">Open GitHub Repo</a>
+        <button id="btn-download-zip" class="action-btn action-btn-run">Download Workspace (.zip)</button>
+      </div>
     </div>
   </div>
 
