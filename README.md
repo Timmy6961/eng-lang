@@ -2,6 +2,8 @@
 
 **Write real programs, automations, web APIs, and Discord bots in plain, everyday English — no coding experience required.**
 
+> **Try ENG in your browser:** Open [**ENG Studio**](https://timmy6961.github.io/eng-lang/) — a full VS Code-style web IDE with ENG syntax highlighting, live terminal, interactive REPL, and Web/Discord simulator hosted on GitHub Pages (source in `docs/`).
+
 No curly brackets `{ }`. No semicolons `;`. No `==` or `!=`. Just simple English sentences.
 
 ```eng
