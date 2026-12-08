@@ -264,6 +264,7 @@ html, body {
   font-family: var(--font-ui);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
 }
@@ -1311,7 +1312,196 @@ a.status-item:hover, button.status-item:hover {
   z-index: 120;
 }
 
+/* ==========================================================================
+   New Features: Step Debugger, Split Editor, Canvas, Lessons, Quick Fix, Touch Bar
+   ========================================================================== */
+
+.action-btn-step {
+  background: #b86e00;
+  border-color: transparent;
+  color: #ffffff;
+}
+.action-btn-step:hover {
+  background: #d4820a;
+  color: #ffffff;
+}
+
+.debug-current-line {
+  background: rgba(212, 130, 10, 0.25) !important;
+}
+.debug-current-glyph {
+  background: #f59e0b;
+  width: 8px !important;
+  height: 8px !important;
+  margin-left: 4px;
+  margin-top: 6px;
+  border-radius: 50%;
+}
+
+/* Split Editor */
+.tabs-bar-right {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.tab-tool-btn {
+  width: 32px;
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.tab-tool-btn:hover, .tab-tool-btn.active {
+  background: var(--bg-hover);
+  color: var(--fg-bright);
+}
+
+.editors-split {
+  flex: 1;
+  min-height: 120px;
+  display: flex;
+  overflow: hidden;
+}
+
+.split-pane {
+  width: 45%;
+  min-width: 220px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.split-pane-header {
+  height: 30px;
+  padding: 0 8px;
+  background: var(--bg-tab-bar);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.split-select {
+  height: 22px;
+  font-size: 11.5px;
+}
+
+/* Canvas Panel */
+.canvas-wrap {
+  flex: 1;
+  overflow: auto;
+  padding: 10px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+#eng-canvas {
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  flex-shrink: 0;
+  max-width: 100%;
+  height: auto;
+}
+
+/* Interactive Lessons */
+.lesson-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 10px;
+}
+.lesson-card.done {
+  border-color: var(--term-success);
+}
+.lesson-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.lesson-head h3 {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--fg-bright);
+}
+.lesson-status {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--term-success);
+}
+.lesson-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.lesson-feedback {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.lesson-feedback.ok { color: var(--term-success); }
+.lesson-feedback.err { color: var(--term-error); }
+
+/* Quick Fix button in Problems */
+.quickfix-btn {
+  margin-top: 6px;
+  border: 1px solid var(--accent);
+  background: rgba(0, 122, 204, 0.16);
+  color: var(--fg-bright);
+  font-size: 11.5px;
+  padding: 3px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.quickfix-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* Mobile / iPad Quick-Insert Touch Bar */
+.touch-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--bg-sidebar);
+  border-top: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.touch-key {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--fg-bright);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.touch-key:active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
 /* Responsive */
+@media (max-width: 980px) {
+  .hide-md {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .titlebar-menus, .titlebar-center, .hide-sm, .breadcrumb-hint {
     display: none;
@@ -1323,5 +1513,11 @@ a.status-item:hover, button.status-item:hover {
     bottom: 24px;
     z-index: 40;
     box-shadow: 4px 0 20px rgba(0, 0, 0, 0.4);
+  }
+  .touch-bar {
+    display: flex !important;
+  }
+  .split-pane {
+    display: none !important;
   }
 }

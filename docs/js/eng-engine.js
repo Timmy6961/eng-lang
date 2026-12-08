@@ -1,6 +1,14 @@
 /**
  * ENG Programming Language — Client-Side Engine (Parser, AST, Async Interpreter)
- * Faithful JavaScript port of eng/parser.py, eng/interpreter.py, and eng/errors.py.
+ * Supports:
+ * - Variables, Math, Lists, Records/Dictionaries, Text & List Helpers
+ * - Conditionals, Loops, Custom Actions, Multi-File Imports (`use ...`)
+ * - Canvas Drawing (`draw ...`, `clear the screen`, `set background to ...`)
+ * - Speech & Synthesized Sound (`speak ...`, `play a "..." sound`)
+ * - Persistent Storage (`save ... to storage`, `load ... from storage`)
+ * - Web API & Discord Bot simulation
+ * - Step-by-Step Debugger hook (`onBeforeStatement`)
+ * - Smart English-to-ENG Quick-Fix suggestions (`getSmartFix`)
  */
 
 export const CANONICAL_EXAMPLES = [
@@ -8,6 +16,8 @@ export const CANONICAL_EXAMPLES = [
   'set name to "Alice"',
   'let total be price + tax',
   'create items as a list of "apple", "banana"',
+  'remember player is a record with name "Alex", health 100',
+  'set player\'s health to 85',
   'add 5 to score',
   'increase score by 1',
   'subtract 2 from score',
@@ -16,10 +26,15 @@ export const CANONICAL_EXAMPLES = [
   'divide score by 2',
   'pick a random number from 1 to 10 as guess',
   'say "Hello, {name}!"',
+  'speak "Hello, {name}!"',
+  'play a "chime" sound',
   'ask "What is your name?" and remember it as name',
   'wait 2 seconds',
   'put "cherry" in items',
   'remove "apple" from items',
+  'sort items',
+  'reverse items',
+  'set count to length of items',
   'pick a random item from items as fruit',
   'for each fruit in items:',
   'if score is greater than 10:',
@@ -31,6 +46,13 @@ export const CANONICAL_EXAMPLES = [
   'to greet with name:',
   'give back total',
   'do greet with "Alice"',
+  'use actions from "helpers.eng"',
+  'draw a "blue" circle at 150, 100 with size 40',
+  'draw a "gold" rectangle at 20, 50 with width 120 and height 60',
+  'draw text "Hello!" at 40, 40',
+  'clear the screen',
+  'save score to storage',
+  'load score from storage',
   'get data from "https://example.com/api" as data',
   'start a web server on port 8080',
   'when someone visits "/hello/{name}":',
@@ -42,8 +64,8 @@ export const CANONICAL_EXAMPLES = [
 ];
 
 const KEYWORD_HINTS = {
-  remember: ['remember score is 0', 'remember that name is "Alice"'],
-  set: ['set score to 10', 'set total to price + tax'],
+  remember: ['remember score is 0', 'remember player is a record with name "Alex", health 100'],
+  set: ['set score to 10', "set player's health to 85"],
   let: ['let score be 10', 'let name be "Alice"'],
   create: ['create score as 0', 'create fruits as a list of "apple", "banana"'],
   add: ['add 5 to score', 'add "cherry" to fruits'],
@@ -62,11 +84,15 @@ const KEYWORD_HINTS = {
   print: ['print "Hello, world!"'],
   show: ['show "Hello, world!"'],
   display: ['display "Hello, world!"'],
+  speak: ['speak "Hello, {name}!"'],
+  play: ['play a "chime" sound', 'play sound "win"'],
   ask: ['ask "What is your name?" and remember it as name', 'ask "Age?" as age'],
   wait: ['wait 2 seconds'],
   pause: ['pause for 2 seconds'],
   put: ['put "cherry" in fruits'],
   remove: ['remove "apple" from fruits'],
+  sort: ['sort fruits'],
+  reverse: ['reverse fruits'],
   for: ['for each item in fruits:'],
   if: ['if score is greater than 10:', 'if name is "Alice":'],
   otherwise: ['otherwise:', 'otherwise if score is 5:'],
@@ -76,6 +102,16 @@ const KEYWORD_HINTS = {
   stop: ['stop loop'],
   to: ['to greet:', 'to add_numbers with a and b:'],
   do: ['do greet', 'do greet with "Alice"'],
+  use: ['use actions from "helpers.eng"', 'use "helpers.eng"'],
+  import: ['use actions from "helpers.eng"'],
+  draw: [
+    'draw a "blue" circle at 150, 100 with size 40',
+    'draw a "gold" rectangle at 20, 50 with width 120 and height 60',
+    'draw text "Hello!" at 40, 40',
+  ],
+  clear: ['clear the screen'],
+  save: ['save score to storage'],
+  load: ['load score from storage'],
   get: ['get data from "https://example.com/api" as data'],
   start: ['start a web server on port 8080'],
   when: [
@@ -115,6 +151,100 @@ export function suggestPhrasings(line, limit = 3) {
     .slice(0, limit)
     .map((item) => item.ex);
   return scored.length > 0 ? scored : CANONICAL_EXAMPLES.slice(0, limit);
+}
+
+/**
+ * English-to-ENG Smart Quick-Fix detector for common natural-English or code-style mistakes.
+ * Returns { title, replacement } or null.
+ */
+export function getSmartFix(rawLine) {
+  if (!rawLine) return null;
+  const indentMatch = rawLine.match(/^(\s*)/);
+  const indent = indentMatch ? indentMatch[1] : '';
+  const trimmed = rawLine.trim();
+  if (!trimmed) return null;
+
+  let m;
+
+  // `x = 10` or `var x = 10` -> `remember x is 10`
+  m = trimmed.match(/^(?:(?:var|let|const)\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+?);?$/);
+  if (m) {
+    return {
+      title: `Rewrite as ENG: remember ${m[1]} is ${m[2]}`,
+      replacement: `${indent}remember ${m[1]} is ${m[2]}`,
+    };
+  }
+
+  // `make score equal to 5` / `make name be "Alex"`
+  m = trimmed.match(/^make\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+(?:equal\s+to|equals|be|is|=)\s+(.+)$/i);
+  if (m) {
+    return {
+      title: `Rewrite as ENG: set ${m[1]} to ${m[2]}`,
+      replacement: `${indent}set ${m[1]} to ${m[2]}`,
+    };
+  }
+
+  // `print out "hello"` / `echo "hello"` / `console.log("hello")`
+  m = trimmed.match(/^(?:print\s+out|echo|output|write)\s+(.+)$/i);
+  if (m) {
+    return {
+      title: `Rewrite as ENG: say ${m[1]}`,
+      replacement: `${indent}say ${m[1]}`,
+    };
+  }
+  m = trimmed.match(/^console\.log\((.+)\);?$/i);
+  if (m) {
+    return {
+      title: `Rewrite as ENG: say ${m[1]}`,
+      replacement: `${indent}say ${m[1]}`,
+    };
+  }
+
+  // `for x in items:` -> `for each x in items:`
+  m = trimmed.match(/^for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+(.+?):?$/i);
+  if (m && m[1].toLowerCase() !== 'each') {
+    return {
+      title: `Rewrite as ENG: for each ${m[1]} in ${m[2]}:`,
+      replacement: `${indent}for each ${m[1]} in ${m[2]}:`,
+    };
+  }
+
+  // Symbolic comparisons in `if` / `while`: ==, !=, >=, <=, >, <
+  if (/^(?:if|otherwise\s+if|else\s+if|while|repeat\s+while)\s+/i.test(trimmed)) {
+    let fixed = trimmed
+      .replace(/\s*==\s*/g, ' is ')
+      .replace(/\s*!=\s*/g, ' is not ')
+      .replace(/\s*>=\s*/g, ' is at least ')
+      .replace(/\s*<=\s*/g, ' is at most ')
+      .replace(/\s*>\s*/g, ' is greater than ')
+      .replace(/\s*<\s*/g, ' is less than ');
+    if (!fixed.endsWith(':')) fixed += ':';
+    if (fixed !== trimmed) {
+      return {
+        title: `Rewrite as ENG: ${fixed}`,
+        replacement: `${indent}${fixed}`,
+      };
+    }
+  }
+
+  // Missing colon on block header (`otherwise`, `else`, `repeat 5 times`)
+  if (/^(?:otherwise|else|repeat\s+.+\s+times?|to\s+[a-z_][a-z0-9_]*(?:\s+with\s+.+)?)$/i.test(trimmed)) {
+    return {
+      title: `Add missing colon: ${trimmed}:`,
+      replacement: `${indent}${trimmed}:`,
+    };
+  }
+
+  // `say Hello world` (forgot quotes around multi-word text)
+  m = trimmed.match(/^(say|print|show|display|speak)\s+([^"]+)$/i);
+  if (m && /\s/.test(m[2].trim()) && !/[+\-*/%]/.test(m[2])) {
+    return {
+      title: `Wrap text in quotes: ${m[1]} "${m[2].trim()}"`,
+      replacement: `${indent}${m[1]} "${m[2].trim()}"`,
+    };
+  }
+
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -599,10 +729,133 @@ export class EngParser {
       return { type: 'ReturnStmt', line: lineNum, raw, value: valExpr };
     }
 
+    // Multi-file import: use [actions from] "<file>" / import "<file>"
+    m = text.match(/^(?:use(?:\s+actions\s+from)?|import)\s+(.+)$/);
+    if (m) {
+      return { type: 'ImportStmt', line: lineNum, raw, path: this._parseExpr(m[1], strings, lineNum, raw) };
+    }
+
     // Output
     m = text.match(/^(?:say|print|show|display)\s+(.+)$/);
     if (m) {
       return { type: 'SayStmt', line: lineNum, raw, value: this._parseExpr(m[1], strings, lineNum, raw) };
+    }
+
+    // Speech: speak <expr>
+    m = text.match(/^speak\s+(.+)$/);
+    if (m) {
+      return { type: 'SpeakStmt', line: lineNum, raw, value: this._parseExpr(m[1], strings, lineNum, raw) };
+    }
+
+    // Sound: play a "<name>" sound / play sound "<name>"
+    m = text.match(/^play\s+(?:(?:a|an|the)\s+)?(.+?)\s+sound$/);
+    if (m) {
+      return { type: 'PlaySoundStmt', line: lineNum, raw, sound: this._parseExpr(m[1], strings, lineNum, raw) };
+    }
+    m = text.match(/^play\s+sound\s+(.+)$/);
+    if (m) {
+      return { type: 'PlaySoundStmt', line: lineNum, raw, sound: this._parseExpr(m[1], strings, lineNum, raw) };
+    }
+
+    // Canvas drawing commands
+    if (text === 'clear the screen' || text === 'clear screen' || text === 'clear canvas') {
+      return { type: 'CanvasCmdStmt', line: lineNum, raw, cmd: 'clear', args: {} };
+    }
+    m = text.match(/^set\s+(?:the\s+)?background\s+to\s+(.+)$/);
+    if (m) {
+      return {
+        type: 'CanvasCmdStmt',
+        line: lineNum,
+        raw,
+        cmd: 'background',
+        args: { color: this._parseExpr(m[1], strings, lineNum, raw) },
+      };
+    }
+    // draw a "<color>" circle at <x>, <y> with size <r>
+    m = text.match(/^draw\s+(?:a|an)\s+(.+?)\s+circle\s+at\s+(.+?),\s*(.+?)\s+with\s+(?:size|radius)\s+(.+)$/);
+    if (m) {
+      return {
+        type: 'CanvasCmdStmt',
+        line: lineNum,
+        raw,
+        cmd: 'circle',
+        args: {
+          color: this._parseExpr(m[1], strings, lineNum, raw),
+          x: this._parseExpr(m[2], strings, lineNum, raw),
+          y: this._parseExpr(m[3], strings, lineNum, raw),
+          size: this._parseExpr(m[4], strings, lineNum, raw),
+        },
+      };
+    }
+    // draw a "<color>" rectangle at <x>, <y> with width <w> and height <h>
+    m = text.match(/^draw\s+(?:a|an)\s+(.+?)\s+(?:rectangle|rect|box)\s+at\s+(.+?),\s*(.+?)\s+with\s+width\s+(.+?)\s+and\s+height\s+(.+)$/);
+    if (m) {
+      return {
+        type: 'CanvasCmdStmt',
+        line: lineNum,
+        raw,
+        cmd: 'rect',
+        args: {
+          color: this._parseExpr(m[1], strings, lineNum, raw),
+          x: this._parseExpr(m[2], strings, lineNum, raw),
+          y: this._parseExpr(m[3], strings, lineNum, raw),
+          width: this._parseExpr(m[4], strings, lineNum, raw),
+          height: this._parseExpr(m[5], strings, lineNum, raw),
+        },
+      };
+    }
+    // draw a "<color>" line from <x1>, <y1> to <x2>, <y2>
+    m = text.match(/^draw\s+(?:a|an)\s+(.+?)\s+line\s+from\s+(.+?),\s*(.+?)\s+to\s+(.+?),\s*(.+)$/);
+    if (m) {
+      return {
+        type: 'CanvasCmdStmt',
+        line: lineNum,
+        raw,
+        cmd: 'line',
+        args: {
+          color: this._parseExpr(m[1], strings, lineNum, raw),
+          x1: this._parseExpr(m[2], strings, lineNum, raw),
+          y1: this._parseExpr(m[3], strings, lineNum, raw),
+          x2: this._parseExpr(m[4], strings, lineNum, raw),
+          y2: this._parseExpr(m[5], strings, lineNum, raw),
+        },
+      };
+    }
+    // draw text "<msg>" at <x>, <y> [in "<color>"]
+    m = text.match(/^draw\s+text\s+(.+?)\s+at\s+(.+?),\s*(.+?)(?:\s+in\s+(.+))?$/);
+    if (m) {
+      return {
+        type: 'CanvasCmdStmt',
+        line: lineNum,
+        raw,
+        cmd: 'text',
+        args: {
+          text: this._parseExpr(m[1], strings, lineNum, raw),
+          x: this._parseExpr(m[2], strings, lineNum, raw),
+          y: this._parseExpr(m[3], strings, lineNum, raw),
+          color: m[4] ? this._parseExpr(m[4], strings, lineNum, raw) : { type: 'LiteralExpr', value: '#ffffff' },
+        },
+      };
+    }
+
+    // Persistent storage: save <var> to storage / load <var> from storage
+    m = text.match(new RegExp(`^save\\s+(${IDENT})\\s+(?:to|in)\\s+storage$`));
+    if (m) {
+      return { type: 'StorageSaveStmt', line: lineNum, raw, key: m[1], value: { type: 'VariableExpr', line: lineNum, raw, name: m[1] } };
+    }
+    m = text.match(new RegExp(`^load\\s+(${IDENT})\\s+from\\s+storage$`));
+    if (m) {
+      return { type: 'StorageLoadStmt', line: lineNum, raw, key: m[1], target: m[1] };
+    }
+
+    // List helpers: sort <list> / reverse <list>
+    m = text.match(new RegExp(`^sort\\s+(${IDENT})$`));
+    if (m) {
+      return { type: 'ListTransformStmt', line: lineNum, raw, op: 'sort', target: m[1] };
+    }
+    m = text.match(new RegExp(`^reverse\\s+(${IDENT})$`));
+    if (m) {
+      return { type: 'ListTransformStmt', line: lineNum, raw, op: 'reverse', target: m[1] };
     }
 
     // Input
@@ -657,6 +910,19 @@ export class EngParser {
           raw,
           collection: this._parseExpr(m[1], strings, lineNum, raw),
         },
+      };
+    }
+
+    // Record property assignment: set player's health to 85 / set player.health to 85
+    m = text.match(new RegExp(`^set\\s+(${IDENT})(?:'s\\s+|\\.)(${IDENT})\\s+to\\s+(.+)$`));
+    if (m) {
+      return {
+        type: 'SetPropertyStmt',
+        line: lineNum,
+        raw,
+        target: m[1],
+        attr: m[2],
+        value: this._parseExpr(m[3], strings, lineNum, raw),
       };
     }
 
@@ -869,12 +1135,35 @@ export class EngParser {
       return this._parseExpr(text.slice(1, -1), strings, lineNum, raw);
     }
 
-    // Empty list
+    // Empty record / empty list
+    if (text === 'an empty record' || text === 'empty record' || text === 'a record') {
+      return { type: 'RecordLiteralExpr', line: lineNum, raw, entries: [] };
+    }
     if (text === 'an empty list' || text === 'empty list' || text === 'a list') {
       return { type: 'ListLiteralExpr', line: lineNum, raw, items: [] };
     }
 
     let m;
+
+    // Record literal: a record with name "Alex", health 100, coins 0
+    m = text.match(/^a\s+record\s+with\s+(.+)$/);
+    if (m) {
+      const rawPairs = splitTopLevel(m[1], ',\\s*(?:and\\s+)?');
+      const entries = [];
+      for (const pair of rawPairs) {
+        if (!pair) continue;
+        const pm = pair.match(new RegExp(`^(${IDENT})(?:\\s+is|\\s*:)\\s+(.+)$`)) ||
+          pair.match(new RegExp(`^(${IDENT})\\s+(.+)$`));
+        if (!pm) {
+          throw new EngSyntaxError(
+            `Could not understand record field "${pair}". Try: a record with name "Alex", health 100`,
+            { lineNumber: lineNum, sourceLine: raw }
+          );
+        }
+        entries.push({ key: pm[1], value: this._parseExpr(pm[2], strings, lineNum, raw) });
+      }
+      return { type: 'RecordLiteralExpr', line: lineNum, raw, entries };
+    }
 
     // List literal
     m = text.match(/^a\s+list\s+of\s+(.+)$/);
@@ -882,6 +1171,28 @@ export class EngParser {
       const rawItems = splitTopLevel(m[1], ',\\s*(?:and\\s+)?');
       const items = rawItems.filter(Boolean).map((item) => this._parseExpr(item, strings, lineNum, raw));
       return { type: 'ListLiteralExpr', line: lineNum, raw, items };
+    }
+
+    // Built-in Text & List Helper Expressions
+    m = text.match(/^(?:the\s+)?(?:length\s+of|how\s+many\s+items\s+(?:are\s+)?in)\s+(.+)$/);
+    if (m) {
+      return { type: 'HelperExpr', line: lineNum, raw, fn: 'length', target: this._parseExpr(m[1], strings, lineNum, raw) };
+    }
+    m = text.match(/^(?:the\s+)?first\s+item\s+(?:of|in)\s+(.+)$/);
+    if (m) {
+      return { type: 'HelperExpr', line: lineNum, raw, fn: 'first', target: this._parseExpr(m[1], strings, lineNum, raw) };
+    }
+    m = text.match(/^(?:the\s+)?last\s+item\s+(?:of|in)\s+(.+)$/);
+    if (m) {
+      return { type: 'HelperExpr', line: lineNum, raw, fn: 'last', target: this._parseExpr(m[1], strings, lineNum, raw) };
+    }
+    m = text.match(/^(?:the\s+)?uppercase\s+of\s+(.+)$/);
+    if (m) {
+      return { type: 'HelperExpr', line: lineNum, raw, fn: 'upper', target: this._parseExpr(m[1], strings, lineNum, raw) };
+    }
+    m = text.match(/^(?:the\s+)?lowercase\s+of\s+(.+)$/);
+    if (m) {
+      return { type: 'HelperExpr', line: lineNum, raw, fn: 'lower', target: this._parseExpr(m[1], strings, lineNum, raw) };
     }
 
     // Random number
@@ -1039,26 +1350,25 @@ export function parseSource(source, extraActions = new Set()) {
   return parser.parse(source, extraActions);
 }
 
-/**
- * Collect all syntax diagnostics in a file (recovers line-by-line where possible).
- */
 export function checkSyntax(source) {
   try {
     parseSource(source);
     return [];
   } catch (err) {
     if (err instanceof EngSyntaxError) {
+      const fix = getSmartFix(err.sourceLine || '');
       return [
         {
           line: err.lineNumber || 1,
           message: err.engMessage,
           sourceLine: err.sourceLine || '',
           suggestions: err.suggestions || [],
+          quickFix: fix,
           severity: 'error',
         },
       ];
     }
-    return [{ line: 1, message: String(err), sourceLine: '', suggestions: [], severity: 'error' }];
+    return [{ line: 1, message: String(err), sourceLine: '', suggestions: [], quickFix: null, severity: 'error' }];
   }
 }
 
@@ -1137,7 +1447,7 @@ export function getEngTypeName(value) {
   if (typeof value === 'number') return 'Number';
   if (typeof value === 'string') return 'Text';
   if (Array.isArray(value)) return `List (${value.length})`;
-  if (typeof value === 'object') return 'Data Object';
+  if (typeof value === 'object') return `Record (${Object.keys(value).length})`;
   return typeof value;
 }
 
@@ -1167,10 +1477,6 @@ function isRealNumber(v) {
   return typeof v === 'number' && !Number.isNaN(v);
 }
 
-// ---------------------------------------------------------------------------
-// Route Matcher for Simulated Web Server
-// ---------------------------------------------------------------------------
-
 function compileRoutePattern(route) {
   const paramNames = [];
   const escaped = route.replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g, (_, name) => {
@@ -1190,6 +1496,13 @@ export class EngInterpreter {
     inputFn = async () => '',
     sleepFn = async (secs) => new Promise((r) => setTimeout(r, secs * 1000)),
     fetchFn = null,
+    canvasFn = null,
+    speakFn = null,
+    soundFn = null,
+    storageGetFn = null,
+    storageSetFn = null,
+    resolveImportFn = null,
+    onBeforeStatement = null,
     onStateChange = null,
     maxSteps = 100000,
   } = {}) {
@@ -1197,13 +1510,23 @@ export class EngInterpreter {
     this.inputFn = inputFn;
     this.sleepFn = sleepFn;
     this.fetchFn = fetchFn || this._defaultFetch.bind(this);
+    this.canvasFn = canvasFn;
+    this.speakFn = speakFn;
+    this.soundFn = soundFn;
+    this.storageGetFn = storageGetFn;
+    this.storageSetFn = storageSetFn;
+    this.resolveImportFn = resolveImportFn;
+    this.onBeforeStatement = onBeforeStatement;
     this.onStateChange = onStateChange;
     this.maxSteps = maxSteps;
 
     this.globalEnv = new Environment();
     this.actions = new Map();
-    this.webServer = null; // { port, routes: [{ route, regex, paramNames, handler }] }
-    this.discordBot = null; // { token, fromEnv, handlers: [{ trigger, matchType, handler }] }
+    this.webServer = null;
+    this.discordBot = null;
+    this.canvasCommands = [];
+    this._memoryStorage = new Map();
+    this._importedFiles = new Set();
     this._stopped = false;
     this._steps = 0;
   }
@@ -1266,10 +1589,27 @@ export class EngInterpreter {
   async _execStmt(stmt, env) {
     this._tick();
 
+    if (this.onBeforeStatement) {
+      await this.onBeforeStatement(stmt, this);
+      if (this._stopped) throw new EngStopSignal();
+    }
+
     switch (stmt.type) {
       case 'AssignStmt': {
         const val = await this._evalExpr(stmt.value, env);
         env.set(stmt.name, val);
+        return;
+      }
+
+      case 'SetPropertyStmt': {
+        const obj = env.get(stmt.target, stmt.line, stmt.raw);
+        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+          throw new EngRuntimeError(
+            `"${stmt.target}" is not a record, so I cannot set "${stmt.attr}" on it.`,
+            { lineNumber: stmt.line, sourceLine: stmt.raw }
+          );
+        }
+        obj[stmt.attr] = await this._evalExpr(stmt.value, env);
         return;
       }
 
@@ -1278,9 +1618,110 @@ export class EngInterpreter {
         return;
       }
 
+      case 'ListTransformStmt': {
+        const coll = env.get(stmt.target, stmt.line, stmt.raw);
+        if (!Array.isArray(coll)) {
+          throw new EngRuntimeError(
+            `"${stmt.target}" must be a list to ${stmt.op} it.`,
+            { lineNumber: stmt.line, sourceLine: stmt.raw }
+          );
+        }
+        if (stmt.op === 'sort') {
+          coll.sort((a, b) => {
+            if (typeof a === 'number' && typeof b === 'number') return a - b;
+            return formatValue(a).localeCompare(formatValue(b));
+          });
+        } else if (stmt.op === 'reverse') {
+          coll.reverse();
+        }
+        return;
+      }
+
       case 'SayStmt': {
         const val = await this._evalExpr(stmt.value, env);
         this.outputFn(formatValue(val));
+        return;
+      }
+
+      case 'SpeakStmt': {
+        const text = formatValue(await this._evalExpr(stmt.value, env));
+        if (this.speakFn) {
+          await this.speakFn(text);
+        } else {
+          this.outputFn(`[Speak] ${text}`);
+        }
+        return;
+      }
+
+      case 'PlaySoundStmt': {
+        const soundName = formatValue(await this._evalExpr(stmt.sound, env)).toLowerCase();
+        if (this.soundFn) {
+          await this.soundFn(soundName);
+        } else {
+          this.outputFn(`[Sound] ${soundName}`);
+        }
+        return;
+      }
+
+      case 'CanvasCmdStmt': {
+        const evaluated = {};
+        for (const [k, expr] of Object.entries(stmt.args)) {
+          evaluated[k] = await this._evalExpr(expr, env);
+        }
+        const drawOp = { cmd: stmt.cmd, args: evaluated };
+        this.canvasCommands.push(drawOp);
+        if (this.canvasFn) {
+          this.canvasFn(drawOp);
+        }
+        return;
+      }
+
+      case 'StorageSaveStmt': {
+        const val = await this._evalExpr(stmt.value, env);
+        if (this.storageSetFn) {
+          this.storageSetFn(stmt.key, val);
+        } else {
+          this._memoryStorage.set(stmt.key, val);
+        }
+        return;
+      }
+
+      case 'StorageLoadStmt': {
+        let val;
+        if (this.storageGetFn) {
+          val = this.storageGetFn(stmt.key);
+        } else {
+          val = this._memoryStorage.get(stmt.key);
+        }
+        if (val === undefined) {
+          throw new EngRuntimeError(
+            `Nothing saved under "${stmt.key}" in storage yet. Save it first with: save ${stmt.key} to storage`,
+            { lineNumber: stmt.line, sourceLine: stmt.raw }
+          );
+        }
+        env.set(stmt.target, val);
+        return;
+      }
+
+      case 'ImportStmt': {
+        const path = formatValue(await this._evalExpr(stmt.path, env));
+        if (this._importedFiles.has(path)) return;
+        if (!this.resolveImportFn) {
+          throw new EngRuntimeError(`Cannot import "${path}" because multi-file imports are not enabled here.`, {
+            lineNumber: stmt.line,
+            sourceLine: stmt.raw,
+          });
+        }
+        const importedSrc = this.resolveImportFn(path);
+        if (importedSrc == null) {
+          throw new EngRuntimeError(`Could not find file "${path}" to import.`, {
+            lineNumber: stmt.line,
+            sourceLine: stmt.raw,
+          });
+        }
+        this._importedFiles.add(path);
+        const importedProg = parseSource(importedSrc, new Set(this.actions.keys()));
+        await this._execBlock(importedProg.statements, this.globalEnv);
         return;
       }
 
@@ -1486,9 +1927,6 @@ export class EngInterpreter {
     }
   }
 
-  /**
-   * Simulate an HTTP GET request against registered ENG web routes.
-   */
   async dispatchWebRequest(path) {
     if (!this.webServer) {
       return { status: 404, body: 'No web server is running.' };
@@ -1508,9 +1946,6 @@ export class EngInterpreter {
     return { status: 404, body: `404 Not Found: No ENG route matched "${cleanPath}"` };
   }
 
-  /**
-   * Simulate a Discord chat message against registered ENG bot handlers.
-   */
   async dispatchDiscordMessage(content, author = 'You') {
     if (!this.discordBot) return [];
     const replies = [];
@@ -1518,8 +1953,7 @@ export class EngInterpreter {
     const low = text.toLowerCase();
     for (const h of this.discordBot.handlers) {
       const trigLow = h.trigger.toLowerCase();
-      const matched =
-        h.matchType === 'exact' ? low === trigLow : low.startsWith(trigLow);
+      const matched = h.matchType === 'exact' ? low === trigLow : low.startsWith(trigLow);
       if (matched) {
         const reply = await h.handler({ author, message: text, content: text });
         if (reply !== null) replies.push(reply);
@@ -1659,6 +2093,47 @@ export class EngInterpreter {
           items.push(await this._evalExpr(item, env));
         }
         return items;
+      }
+
+      case 'RecordLiteralExpr': {
+        const obj = {};
+        for (const entry of expr.entries) {
+          obj[entry.key] = await this._evalExpr(entry.value, env);
+        }
+        return obj;
+      }
+
+      case 'HelperExpr': {
+        const target = await this._evalExpr(expr.target, env);
+        if (expr.fn === 'length') {
+          if (Array.isArray(target) || typeof target === 'string') return target.length;
+          if (target && typeof target === 'object') return Object.keys(target).length;
+          throw new EngRuntimeError(`Cannot get length of "${formatValue(target)}".`, {
+            lineNumber: expr.line,
+            sourceLine: expr.raw,
+          });
+        }
+        if (expr.fn === 'first') {
+          if (!Array.isArray(target) || target.length === 0) {
+            throw new EngRuntimeError('Cannot get first item because the list is empty or not a list.', {
+              lineNumber: expr.line,
+              sourceLine: expr.raw,
+            });
+          }
+          return target[0];
+        }
+        if (expr.fn === 'last') {
+          if (!Array.isArray(target) || target.length === 0) {
+            throw new EngRuntimeError('Cannot get last item because the list is empty or not a list.', {
+              lineNumber: expr.line,
+              sourceLine: expr.raw,
+            });
+          }
+          return target[target.length - 1];
+        }
+        if (expr.fn === 'upper') return formatValue(target).toUpperCase();
+        if (expr.fn === 'lower') return formatValue(target).toLowerCase();
+        break;
       }
 
       case 'RandomNumberExpr': {

@@ -1,5 +1,5 @@
 /**
- * Built-in workspace files and interactive ENG Language Guide data.
+ * Built-in workspace files, Interactive ENG Lessons, and ENG Language Guide data.
  */
 
 export const DEFAULT_FILES = {
@@ -33,6 +33,74 @@ For each snack in snacks:
     Say "  - {snack}"
 `,
 
+  'examples/canvas_art.eng': `# Drawing & Sound in Plain English!
+# Click Run (Ctrl+Enter) to see your art in the CANVAS tab!
+
+clear the screen
+set background to "#0f172a"
+
+# Draw a golden sun & sky scene
+draw a "#facc15" circle at 390, 55 with size 32
+draw a "#1e3a8a" rectangle at 0, 145 with width 480 and height 95
+draw a "#22c55e" rectangle at 0, 130 with width 480 and height 24
+
+# Draw a cozy house
+draw a "#e2e8f0" rectangle at 150, 75 with width 110 and height 65
+draw a "#ef4444" line from 140, 75 to 205, 35
+draw a "#ef4444" line from 205, 35 to 270, 75
+draw a "#38bdf8" rectangle at 170, 92 with width 26 and height 22
+draw a "#92400e" rectangle at 212, 96 with width 24 and height 44
+
+draw text "Built in ENG!" at 16, 28 in "#f8fafc"
+play a "chime" sound
+say "Canvas art complete!"
+`,
+
+  'examples/rpg_record.eng': `# Records, Text/List Helpers & Persistent Storage in ENG!
+
+remember hero is a record with name "nova", health 100, coins 25
+remember backpack is a list of "torch", "apple", "sword"
+
+sort backpack
+set hero_upper to uppercase of hero.name
+set item_count to length of backpack
+set top_item to first item of backpack
+
+say "Hero: {hero_upper} | HP: {hero's health} | Coins: {hero.coins}"
+say "Backpack ({item_count} items): {backpack}"
+say "First item ready: {top_item}"
+
+# Take damage and collect treasure
+set hero's health to 85
+set hero's coins to 75
+say "After battle -> HP: {hero.health}, Coins: {hero.coins}"
+
+# Save progress to browser storage
+save hero to storage
+play a "win" sound
+say "Saved hero progress to storage!"
+`,
+
+  'examples/helpers.eng': `# Reusable helper actions — imported by examples/import_demo.eng!
+
+to banner with title:
+    set loud to uppercase of title
+    say "=== {loud} ==="
+
+to double_value with n:
+    give back n * 2
+`,
+
+  'examples/import_demo.eng': `# Multi-File Imports in ENG!
+# Pulls custom actions from examples/helpers.eng
+
+use actions from "examples/helpers.eng"
+
+do banner with "multi-file eng app"
+set result to double_value with 21
+say "Double 21 is {result}!"
+`,
+
   'examples/guessing_game.eng': `# Number Guessing Game in plain English!
 # Click Run (Ctrl+Enter) and type your guesses in the Terminal below!
 
@@ -48,12 +116,15 @@ repeat while won is no:
     increase tries by 1
 
     if guess is secret:
+        play a "win" sound
         say "You got it in {tries} tries! The number was {secret}."
         set won to yes
         stop loop
     otherwise if guess is less than secret:
+        play a "pop" sound
         say "Too low! Try a bigger number."
     otherwise:
+        play a "pop" sound
         say "Too high! Try a smaller number."
 `,
 
@@ -131,81 +202,135 @@ for each lang in languages:
 `,
 };
 
+export const LESSONS = [
+  {
+    id: 'lesson-1',
+    title: '1. Say Hello with Variables',
+    goal: 'Create a variable called `name` and print a greeting that includes "Hello" and your name.',
+    starter: `# Lesson 1: Say Hello\n# 1. Remember a variable called name\n# 2. Say "Hello, {name}!"\n\nremember name is "Alex"\n`,
+    validate: ({ output, env }) => {
+      if (!env.has('name')) return 'Define a variable called `name` (e.g. `remember name is "Alex"`).';
+      const joined = output.join('\n').toLowerCase();
+      if (!joined.includes('hello')) return 'Make sure your program outputs a greeting containing "Hello".';
+      return true;
+    },
+  },
+  {
+    id: 'lesson-2',
+    title: '2. Score & Decisions',
+    goal: 'Start `score` at 10, add 15 to it, and use an `if` block to say "Winner!" when score is at least 20.',
+    starter: `# Lesson 2: Score & Decisions\nremember score is 10\n# Add 15 to score, then check if score is at least 20:\n`,
+    validate: ({ output, env }) => {
+      if (!env.has('score') || env.get('score') < 20) return 'Update `score` so it is at least 20.';
+      if (!output.some((l) => l.toLowerCase().includes('winner'))) return 'Say "Winner!" inside your `if` block.';
+      return true;
+    },
+  },
+  {
+    id: 'lesson-3',
+    title: '3. Lists & Length Helper',
+    goal: 'Create a list `fruits` with at least 3 items, sort it, and store `length of fruits` in `total`.',
+    starter: `# Lesson 3: Lists & Helpers\nremember fruits is a list of "cherry", "apple", "banana"\n# Sort fruits and set total to length of fruits\n`,
+    validate: ({ env }) => {
+      if (!env.has('fruits') || !Array.isArray(env.get('fruits')) || env.get('fruits').length < 3) {
+        return 'Create a list `fruits` with at least 3 items.';
+      }
+      if (!env.has('total') || env.get('total') !== env.get('fruits').length) {
+        return 'Set `total` to `length of fruits`.';
+      }
+      return true;
+    },
+  },
+  {
+    id: 'lesson-4',
+    title: '4. Player Record',
+    goal: 'Create a record `player` with `name` and `health`, then update `player\'s health` to 50.',
+    starter: `# Lesson 4: Records\nremember player is a record with name "Alex", health 100\n# Update player's health to 50 and say it!\n`,
+    validate: ({ env }) => {
+      if (!env.has('player')) return 'Define a record called `player`.';
+      const p = env.get('player');
+      if (!p || typeof p !== 'object' || Array.isArray(p)) return '`player` should be a record.';
+      if (p.health !== 50) return "Set `player's health` to 50.";
+      return true;
+    },
+  },
+  {
+    id: 'lesson-5',
+    title: '5. Reusable Action',
+    goal: 'Define an action `triple` with `n` that gives back `n * 3`, and save `triple with 7` into `answer`.',
+    starter: `# Lesson 5: Custom Action\nto triple with n:\n    give back n * 3\n\n# Call triple with 7 and store it in answer\n`,
+    validate: ({ env }) => {
+      if (!env.has('answer') || env.get('answer') !== 21) return 'Set `answer` to `triple with 7` (should equal 21).';
+      return true;
+    },
+  },
+  {
+    id: 'lesson-6',
+    title: '6. Canvas Artist',
+    goal: 'Draw at least one circle and one rectangle on the Canvas using `draw a ...`.',
+    starter: `# Lesson 6: Canvas Artist\nclear the screen\nset background to "#0f172a"\n# Draw a circle and a rectangle below:\n`,
+    validate: ({ canvasCommands }) => {
+      const hasCircle = canvasCommands.some((c) => c.cmd === 'circle');
+      const hasRect = canvasCommands.some((c) => c.cmd === 'rect');
+      if (!hasCircle || !hasRect) return 'Draw both a circle (`draw a "blue" circle at ...`) and a rectangle (`draw a "gold" rectangle at ...`).';
+      return true;
+    },
+  },
+];
+
 export const GUIDE_SECTIONS = [
   {
-    title: 'Variables & Memory',
-    desc: 'Store numbers, text, yes/no values, or lists using natural phrasing.',
+    title: 'Variables & Records',
+    desc: 'Store numbers, text, yes/no values, lists, or structured records.',
     snippets: [
-      { label: 'Remember a value', code: 'remember score is 0\nset name to "Alex"\nlet is_ready be yes' },
-      { label: 'Inline math', code: 'set total to price + tax\ncreate area as width * height' },
+      { label: 'Variables', code: 'remember score is 0\nset name to "Alex"\nlet is_ready be yes' },
+      { label: 'Record (Object)', code: 'remember player is a record with name "Alex", health 100\nset player\'s health to 85\nsay "{player.name}: {player\'s health}"' },
     ],
   },
   {
-    title: 'Math & Updating',
-    desc: 'Update numbers or pick random numbers without symbols.',
+    title: 'Canvas Drawing & Audio',
+    desc: 'Draw shapes on the live Canvas tab, speak text aloud, or play synth sound effects.',
     snippets: [
-      { label: 'Math updates', code: 'add 10 to score\nsubtract 2 from score\nmultiply score by 2\ndivide score by 4' },
-      { label: 'Random number', code: 'pick a random number from 1 to 100 as lucky\nsay "Lucky number: {lucky}"' },
+      { label: 'Draw shapes', code: 'clear the screen\nset background to "#0f172a"\ndraw a "dodgerblue" circle at 160, 100 with size 40\ndraw a "gold" rectangle at 240, 70 with width 100 and height 60' },
+      { label: 'Speak & Sound', code: 'speak "Hello from ENG!"\nplay a "win" sound' },
     ],
   },
   {
-    title: 'Talking to the User',
-    desc: 'Show messages with {variable} interpolation, ask questions, or pause.',
+    title: 'Text & List Helpers',
+    desc: 'Count items, grab first/last, change case, sort, or reverse lists.',
     snippets: [
-      { label: 'Output & Input', code: 'ask "What is your name?" and remember it as name\nsay "Nice to meet you, {name}!"' },
-      { label: 'Wait / Pause', code: 'say "Thinking..."\nwait 1 second\nsay "Done!"' },
+      { label: 'List & Text helpers', code: 'remember fruits is a list of "cherry", "apple", "banana"\nsort fruits\nset count to length of fruits\nset loud to uppercase of "hello"\nsay "{count} items, loud={loud}"' },
     ],
   },
   {
-    title: 'Lists (Collections)',
-    desc: 'Create lists, add/remove items, pick random items, and loop over them.',
+    title: 'Storage & Multi-File Imports',
+    desc: 'Persist data across runs or reuse actions from another `.eng` file.',
     snippets: [
-      {
-        label: 'List operations',
-        code: 'remember fruits is a list of "apple", "banana"\nadd "cherry" to fruits\nremove "banana" from fruits\nfor each fruit in fruits:\n    say "I like {fruit}!"',
-      },
+      { label: 'Save & Load', code: 'remember highscore is 250\nsave highscore to storage\nload highscore from storage' },
+      { label: 'Import file', code: 'use actions from "examples/helpers.eng"\ndo banner with "hello"' },
     ],
   },
   {
-    title: 'Decisions (If / Otherwise)',
-    desc: 'Compare values using plain English: is, is not, is greater than, is at least, contains, and, or, not.',
+    title: 'Decisions & Loops',
+    desc: 'Compare in plain English (`is`, `is greater than`, `contains`, `and`, `or`) and repeat blocks.',
     snippets: [
-      {
-        label: 'If / Otherwise',
-        code: 'if score is greater than 100:\n    say "High score!"\notherwise if score is at least 50:\n    say "Good job!"\notherwise:\n    say "Keep trying!"',
-      },
-    ],
-  },
-  {
-    title: 'Loops (Repeating)',
-    desc: 'Repeat a fixed number of times or while a condition is true.',
-    snippets: [
-      { label: 'Repeat N times', code: 'repeat 5 times:\n    say "Hip hip hooray!"' },
-      { label: 'Repeat while', code: 'remember n is 1\nrepeat while n is at most 5:\n    say "Count: {n}"\n    add 1 to n' },
+      { label: 'If / Otherwise', code: 'if score is greater than 100:\n    say "High score!"\notherwise:\n    say "Keep trying!"' },
+      { label: 'Repeat loop', code: 'repeat 3 times:\n    say "Hip hip hooray!"' },
     ],
   },
   {
     title: 'Custom Actions (Functions)',
-    desc: 'Define reusable steps with "to ..." and return values with "give back".',
+    desc: 'Define reusable steps with `to ...` and return values with `give back`.',
     snippets: [
-      {
-        label: 'Define & call action',
-        code: 'to double_number with x:\n    give back x * 2\n\nset result to double_number with 21\nsay "Result: {result}"',
-      },
+      { label: 'Define & call', code: 'to double_number with x:\n    give back x * 2\n\nset result to double_number with 21\nsay "Result: {result}"' },
     ],
   },
   {
     title: 'Web API & Discord Bots',
-    desc: 'Build routes and chat bots in English — and test them right in the Simulator tab!',
+    desc: 'Test HTTP routes and Discord chat bots live in the Simulator tab.',
     snippets: [
-      {
-        label: 'Web route',
-        code: 'start a web server on port 8080\n\nwhen someone visits "/hello/{name}":\n    send back "Hello, {name}!"',
-      },
-      {
-        label: 'Discord command',
-        code: 'connect to discord with token from environment "DISCORD_TOKEN"\n\nwhen someone says "ping" in chat:\n    reply with "Pong, {author}!"',
-      },
+      { label: 'Web route', code: 'start a web server on port 8080\n\nwhen someone visits "/hello/{name}":\n    send back "Hello, {name}!"' },
+      { label: 'Discord command', code: 'connect to discord with token from environment "DISCORD_TOKEN"\n\nwhen someone says "ping" in chat:\n    reply with "Pong, {author}!"' },
     ],
   },
 ];

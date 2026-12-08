@@ -1,5 +1,12 @@
 /**
  * ENG Studio — Main VS Code-Style Web IDE Controller
+ * Features:
+ * - Monaco Editor with ENG syntax, IntelliSense, Hover docs, Smart Quick-Fix lightbulb
+ * - Step-by-Step Visual Debugger (line highlight + live Variables)
+ * - Interactive ENG Lessons with automated validation
+ * - HTML5 Canvas drawing panel, Web Audio synth sounds, Speech synthesis
+ * - Persistent ENG storage + Multi-file imports (`use actions from "..."`)
+ * - Side-by-Side Split Editor, Standalone HTML App Export, Mobile Touch Bar
  */
 
 import {
@@ -11,10 +18,18 @@ import {
   parseSource,
 } from './eng-engine.js';
 import { registerEngLanguage } from './eng-monaco.js';
-import { DEFAULT_FILES, GUIDE_SECTIONS } from './examples.js';
+import { DEFAULT_FILES, GUIDE_SECTIONS, LESSONS } from './examples.js';
+import {
+  exportStandaloneHtml,
+  playEngSound,
+  renderCanvasOp,
+  speakEngText,
+} from './media-and-export.js';
 
 const STORAGE_FILES_KEY = 'eng_studio_files_v1';
 const STORAGE_SETTINGS_KEY = 'eng_studio_settings_v1';
+const STORAGE_LESSONS_KEY = 'eng_studio_lessons_v1';
+const STORAGE_ENG_DATA_KEY = 'eng_user_storage_v1';
 
 // ---------------------------------------------------------------------------
 // State
@@ -26,29 +41,36 @@ const state = {
   activeFile: 'examples/hello.eng',
   dirtyFiles: new Set(),
   foldersOpen: { examples: true },
+  completedLessons: new Set(),
   settings: {
     theme: 'dark',
     fontSize: 14,
     wordWrap: true,
     minimap: true,
     autoCheck: true,
+    touchBar: false,
   },
   monaco: null,
   editor: null,
+  editor2: null,
+  splitOpen: false,
+  splitFile: 'examples/helpers.eng',
   fallbackTextarea: null,
+  suppressChange: false,
+  suppressChange2: false,
   isRunning: false,
+  isStepping: false,
+  stepContinue: false,
+  pendingStepResolve: null,
+  debugDecorations: [],
   currentInterp: null,
   pendingInputResolve: null,
-  replInterp: new EngInterpreter({ outputFn: (m) => appendReplLine(m) }),
+  replInterp: null,
   replHistory: [],
   replHistoryIdx: -1,
   simInterp: null,
   checkTimer: null,
 };
-
-// ---------------------------------------------------------------------------
-// DOM Helpers
-// ---------------------------------------------------------------------------
 
 const $ = (id) => document.getElementById(id);
 
@@ -70,6 +92,44 @@ function showToast(msg) {
 }
 
 // ---------------------------------------------------------------------------
+// ENG User Storage Helpers (`save x to storage` / `load x from storage`)
+// ---------------------------------------------------------------------------
+
+function readEngStorage() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_ENG_DATA_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function engStorageGet(key) {
+  const data = readEngStorage();
+  return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : undefined;
+}
+
+function engStorageSet(key, val) {
+  const data = readEngStorage();
+  data[key] = val;
+  try {
+    localStorage.setItem(STORAGE_ENG_DATA_KEY, JSON.stringify(data));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function resolveWorkspaceImport(path) {
+  if (Object.prototype.hasOwnProperty.call(state.files, path)) {
+    return state.files[path];
+  }
+  const inExamples = `examples/${path}`;
+  if (Object.prototype.hasOwnProperty.call(state.files, inExamples)) {
+    return state.files[inExamples];
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // Persistence & URL Sharing
 // ---------------------------------------------------------------------------
 
@@ -81,9 +141,11 @@ function loadState() {
     state.files = { ...DEFAULT_FILES };
   }
 
-  // Ensure at least one file exists
-  if (Object.keys(state.files).length === 0) {
-    state.files = { ...DEFAULT_FILES };
+  // Merge in any newly added built-in examples without overwriting user edits
+  for (const [k, v] of Object.entries(DEFAULT_FILES)) {
+    if (!Object.prototype.hasOwnProperty.call(state.files, k)) {
+      state.files[k] = v;
+    }
   }
 
   try {
@@ -95,7 +157,13 @@ function loadState() {
     // ignore
   }
 
-  // Check URL hash for shared code: #code=<base64>
+  try {
+    const savedLessons = JSON.parse(localStorage.getItem(STORAGE_LESSONS_KEY) || '[]');
+    state.completedLessons = new Set(savedLessons);
+  } catch {
+    state.completedLessons = new Set();
+  }
+
   if (window.location.hash.startsWith('#code=')) {
     try {
       const b64 = window.location.hash.slice(6);
@@ -110,13 +178,15 @@ function loadState() {
     state.activeFile = Object.keys(state.files)[0];
     state.openTabs = [state.activeFile];
   }
+
+  state.replInterp = createBaseInterpreter((m) => appendReplLine(m));
 }
 
 function saveFiles() {
   try {
     localStorage.setItem(STORAGE_FILES_KEY, JSON.stringify(state.files));
   } catch {
-    // ignore quota errors
+    // ignore
   }
 }
 
@@ -126,6 +196,35 @@ function saveSettings() {
   } catch {
     // ignore
   }
+}
+
+function saveCompletedLessons() {
+  try {
+    localStorage.setItem(STORAGE_LESSONS_KEY, JSON.stringify([...state.completedLessons]));
+  } catch {
+    // ignore
+  }
+}
+
+function createBaseInterpreter(outputFn) {
+  return new EngInterpreter({
+    outputFn,
+    canvasFn: (op) => {
+      $('badge-canvas').classList.remove('hidden');
+      $('canvas-hint').classList.add('hidden');
+      renderCanvasOp($('eng-canvas'), op);
+    },
+    speakFn: (text) => {
+      outputFn(`[Speak] ${text}`);
+      speakEngText(text);
+    },
+    soundFn: (sound) => {
+      playEngSound(sound);
+    },
+    storageGetFn: engStorageGet,
+    storageSetFn: engStorageSet,
+    resolveImportFn: resolveWorkspaceImport,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -154,17 +253,19 @@ function setEditorValue(code) {
   }
 }
 
-function insertAtCursor(snippet) {
+function insertAtCursor(snippet, addNewline = true) {
+  const text = addNewline ? snippet + '\n' : snippet;
   if (state.editor) {
     const selection = state.editor.getSelection();
-    state.editor.executeEdits('guide-insert', [
-      { range: selection, text: snippet + '\n', forceMoveMarkers: true },
+    state.editor.executeEdits('insert-snippet', [
+      { range: selection, text, forceMoveMarkers: true },
     ]);
     state.editor.focus();
   } else if (state.fallbackTextarea) {
     const ta = state.fallbackTextarea;
     const start = ta.selectionStart;
-    ta.value = ta.value.slice(0, start) + snippet + '\n' + ta.value.slice(ta.selectionEnd);
+    ta.value = ta.value.slice(0, start) + text + ta.value.slice(ta.selectionEnd);
+    ta.selectionStart = ta.selectionEnd = start + text.length;
     ta.dispatchEvent(new Event('input'));
     ta.focus();
   }
@@ -178,6 +279,49 @@ function jumpToLine(lineNum) {
   } else if (state.fallbackTextarea) {
     state.fallbackTextarea.focus();
   }
+}
+
+function setDebugHighlight(lineNum) {
+  if (!state.editor || !state.monaco) return;
+  if (!lineNum) {
+    state.debugDecorations = state.editor.deltaDecorations(state.debugDecorations, []);
+    return;
+  }
+  state.editor.revealLineInCenter(lineNum);
+  state.debugDecorations = state.editor.deltaDecorations(state.debugDecorations, [
+    {
+      range: new state.monaco.Range(lineNum, 1, lineNum, 1),
+      options: {
+        isWholeLine: true,
+        className: 'debug-current-line',
+        glyphMarginClassName: 'debug-current-glyph',
+      },
+    },
+  ]);
+}
+
+function applyQuickFixToLine(lineNum, replacement) {
+  if (state.editor && state.monaco) {
+    const model = state.editor.getModel();
+    if (!model) return;
+    const len = model.getLineLength(lineNum);
+    state.editor.executeEdits('smart-quickfix', [
+      {
+        range: new state.monaco.Range(lineNum, 1, lineNum, len + 1),
+        text: replacement,
+      },
+    ]);
+    state.editor.focus();
+  } else {
+    const lines = getEditorValue().split(/\r?\n/);
+    if (lines[lineNum - 1] !== undefined) {
+      lines[lineNum - 1] = replacement;
+      setEditorValue(lines.join('\n'));
+      handleCodeChanged(lines.join('\n'));
+    }
+  }
+  runLiveCheck();
+  showToast('Applied ENG Quick Fix!');
 }
 
 function initMonaco() {
@@ -235,6 +379,7 @@ function initMonaco() {
         insertSpaces: true,
         wordWrap: state.settings.wordWrap ? 'on' : 'off',
         minimap: { enabled: state.settings.minimap },
+        glyphMargin: true,
         automaticLayout: true,
         scrollBeyondLastLine: false,
         smoothScrolling: true,
@@ -255,8 +400,8 @@ function initMonaco() {
         $('status-cursor').textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
       });
 
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runCurrentFile());
-      editor.addCommand(monaco.KeyCode.F5, () => runCurrentFile());
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runCurrentFile(false));
+      editor.addCommand(monaco.KeyCode.F5, () => runCurrentFile(false));
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveCurrentFile());
 
       runLiveCheck();
@@ -267,12 +412,73 @@ function initMonaco() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Side-by-Side Split Editor
+// ---------------------------------------------------------------------------
+
+function populateSplitSelect() {
+  const select = $('split-file-select');
+  const paths = Object.keys(state.files).sort();
+  if (!state.files[state.splitFile]) {
+    state.splitFile = paths.find((p) => p !== state.activeFile) || paths[0];
+  }
+  select.innerHTML = paths
+    .map((p) => `<option value="${escapeHtml(p)}" ${p === state.splitFile ? 'selected' : ''}>${escapeHtml(p)}</option>`)
+    .join('');
+}
+
+function toggleSplitEditor(forceState = null) {
+  state.splitOpen = forceState !== null ? forceState : !state.splitOpen;
+  $('split-pane').classList.toggle('hidden', !state.splitOpen);
+  $('btn-split-editor').classList.toggle('active', state.splitOpen);
+
+  if (state.splitOpen) {
+    populateSplitSelect();
+    const code = state.files[state.splitFile] || '';
+    if (!state.editor2 && state.monaco) {
+      state.editor2 = state.monaco.editor.create($('editor-container-2'), {
+        value: code,
+        language: 'eng',
+        theme: state.settings.theme === 'dark' ? 'eng-dark' : 'eng-light',
+        fontFamily: "'JetBrains Mono', Consolas, 'Courier New', monospace",
+        fontSize: state.settings.fontSize,
+        tabSize: 4,
+        insertSpaces: true,
+        wordWrap: state.settings.wordWrap ? 'on' : 'off',
+        minimap: { enabled: false },
+        automaticLayout: true,
+        scrollBeyondLastLine: false,
+        padding: { top: 10, bottom: 16 },
+      });
+      state.editor2.onDidChangeModelContent(() => {
+        if (state.suppressChange2) return;
+        const val = state.editor2.getValue();
+        state.files[state.splitFile] = val;
+        saveFiles();
+        if (state.splitFile === state.activeFile) {
+          setEditorValue(val);
+        }
+      });
+    } else if (state.editor2) {
+      state.suppressChange2 = true;
+      state.editor2.setValue(code);
+      state.suppressChange2 = false;
+    }
+  }
+}
+
 function handleCodeChanged(newCode) {
   if (state.suppressChange) return;
   state.files[state.activeFile] = newCode;
   state.dirtyFiles.add(state.activeFile);
   saveFiles();
   renderTabs();
+
+  if (state.splitOpen && state.editor2 && state.splitFile === state.activeFile) {
+    state.suppressChange2 = true;
+    state.editor2.setValue(newCode);
+    state.suppressChange2 = false;
+  }
 
   if (state.settings.autoCheck) {
     clearTimeout(state.checkTimer);
@@ -289,14 +495,13 @@ function saveCurrentFile() {
 }
 
 // ---------------------------------------------------------------------------
-// Live Syntax Check & Diagnostics
+// Live Syntax Check & Smart Quick-Fix Diagnostics
 // ---------------------------------------------------------------------------
 
 function runLiveCheck(showFeedback = false) {
   const code = getEditorValue();
   const diagnostics = checkSyntax(code);
 
-  // Update Monaco markers
   if (state.monaco && state.editor) {
     const model = state.editor.getModel();
     if (model) {
@@ -316,7 +521,6 @@ function runLiveCheck(showFeedback = false) {
     }
   }
 
-  // Update badges & Problems panel
   $('badge-problems').textContent = String(diagnostics.length);
   $('status-error-count').textContent = String(diagnostics.length);
 
@@ -327,13 +531,18 @@ function runLiveCheck(showFeedback = false) {
   } else {
     list.innerHTML = diagnostics
       .map(
-        (d) => `
+        (d, idx) => `
       <div class="problem-item" data-line="${d.line}">
         <div class="problem-head">
           <span>Error</span>
           <span class="problem-line-tag">${escapeHtml(state.activeFile)} : Line ${d.line}</span>
         </div>
         <div>${escapeHtml(d.message)}</div>
+        ${
+          d.quickFix
+            ? `<button class="quickfix-btn" data-fix-idx="${idx}">Quick Fix: ${escapeHtml(d.quickFix.title)}</button>`
+            : ''
+        }
         ${
           d.suggestions && d.suggestions.length
             ? `<div class="problem-suggestions">Try: ${d.suggestions.map((s) => `<code>${escapeHtml(s)}</code>`).join(' &nbsp;·&nbsp; ')}</div>`
@@ -344,7 +553,20 @@ function runLiveCheck(showFeedback = false) {
       .join('');
 
     list.querySelectorAll('.problem-item').forEach((el) => {
-      el.addEventListener('click', () => jumpToLine(parseInt(el.dataset.line, 10)));
+      el.addEventListener('click', (e) => {
+        if (e.target.classList.contains('quickfix-btn')) return;
+        jumpToLine(parseInt(el.dataset.line, 10));
+      });
+    });
+
+    list.querySelectorAll('.quickfix-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const diag = diagnostics[parseInt(btn.dataset.fixIdx, 10)];
+        if (diag && diag.quickFix) {
+          applyQuickFixToLine(diag.line, diag.quickFix.replacement);
+        }
+      });
     });
 
     if (showFeedback) {
@@ -400,6 +622,7 @@ function createNewFile(suggestedName = '') {
   state.files[name] = `# ${name}\n\nremember message is "Hello from ${name}!"\nsay message\n`;
   saveFiles();
   openFile(name);
+  if (state.splitOpen) populateSplitSelect();
   showToast(`Created ${name}`);
 }
 
@@ -422,6 +645,7 @@ function deleteFile(path, e) {
     renderFileTree();
     renderTabs();
   }
+  if (state.splitOpen) populateSplitSelect();
 }
 
 function renderFileTree() {
@@ -530,7 +754,7 @@ function renderBreadcrumbs() {
 }
 
 // ---------------------------------------------------------------------------
-// Running ENG Programs & Interactive Terminal
+// Running & Step-by-Step Visual Debugging
 // ---------------------------------------------------------------------------
 
 function appendTermLine(text, cls = '') {
@@ -542,18 +766,25 @@ function appendTermLine(text, cls = '') {
   out.scrollTop = out.scrollHeight;
 }
 
-function setRunningUI(running, statusText = null) {
+function setRunningUI(running, stepping = false, statusText = null) {
   state.isRunning = running;
+  state.isStepping = stepping;
   $('btn-run').classList.toggle('hidden', running);
+  $('btn-debug').classList.toggle('hidden', running);
   $('btn-stop').classList.toggle('hidden', !running);
+  $('btn-step-next').classList.toggle('hidden', !stepping);
+  $('btn-step-continue').classList.toggle('hidden', !stepping);
   $('dot-running').classList.toggle('hidden', !running);
   $('statusbar').classList.toggle('running', running);
   $('status-runtime').textContent = statusText || (running ? 'Running...' : 'Ready');
 }
 
 function stopRunning() {
-  if (state.currentInterp) {
-    state.currentInterp.stop();
+  if (state.currentInterp) state.currentInterp.stop();
+  if (state.pendingStepResolve) {
+    const r = state.pendingStepResolve;
+    state.pendingStepResolve = null;
+    r();
   }
   if (state.pendingInputResolve) {
     const res = state.pendingInputResolve;
@@ -561,24 +792,24 @@ function stopRunning() {
     $('terminal-input-row').classList.add('hidden');
     res('');
   }
+  setDebugHighlight(null);
 }
 
-async function runCurrentFile() {
-  if (state.isRunning) {
-    stopRunning();
-  }
+async function runCurrentFile(stepMode = false) {
+  if (state.isRunning) stopRunning();
 
-  // Make sure bottom panel is visible
   $('bottom-panel').classList.remove('collapsed');
-  switchPanel('terminal');
+  switchPanel(stepMode ? 'variables' : 'terminal');
 
   const code = getEditorValue();
   const out = $('terminal-output');
   out.innerHTML = '';
-  appendTermLine(`$ eng ${state.activeFile}`, 'term-meta');
+  appendTermLine(`$ eng ${stepMode ? '--debug ' : ''}${state.activeFile}`, 'term-meta');
 
-  setRunningUI(true, `Running ${state.activeFile}...`);
+  state.stepContinue = false;
+  setRunningUI(true, stepMode, stepMode ? 'Debugging (Paused)...' : `Running ${state.activeFile}...`);
   const startTime = performance.now();
+  let drewToCanvas = false;
 
   try {
     const program = parseSource(code);
@@ -586,6 +817,7 @@ async function runCurrentFile() {
       outputFn: (msg) => appendTermLine(msg),
       inputFn: (promptText) =>
         new Promise((resolve) => {
+          switchPanel('terminal');
           $('status-runtime').textContent = 'Waiting for input...';
           const row = $('terminal-input-row');
           const label = $('terminal-prompt-label');
@@ -613,6 +845,33 @@ async function runCurrentFile() {
           }, 50);
           setTimeout(() => clearInterval(checkStop), secs * 1000 + 60);
         }),
+      canvasFn: (op) => {
+        drewToCanvas = true;
+        $('badge-canvas').classList.remove('hidden');
+        $('canvas-hint').classList.add('hidden');
+        renderCanvasOp($('eng-canvas'), op);
+      },
+      speakFn: (text) => {
+        appendTermLine(`[Speak] ${text}`, 'term-meta');
+        speakEngText(text);
+      },
+      soundFn: (sound) => {
+        playEngSound(sound);
+      },
+      storageGetFn: engStorageGet,
+      storageSetFn: engStorageSet,
+      resolveImportFn: resolveWorkspaceImport,
+      onBeforeStatement: stepMode
+        ? async (stmt, curInterp) => {
+            if (state.stepContinue) return;
+            updateVariablesPanel(curInterp);
+            setDebugHighlight(stmt.line);
+            $('status-runtime').textContent = `Paused on Line ${stmt.line} — Click Next Line (F10)`;
+            await new Promise((resolve) => {
+              state.pendingStepResolve = resolve;
+            });
+          }
+        : null,
     });
 
     state.currentInterp = interp;
@@ -620,15 +879,14 @@ async function runCurrentFile() {
 
     const elapsed = Math.round(performance.now() - startTime);
     updateVariablesPanel(interp);
+    setDebugHighlight(null);
 
-    // Check if this program registered a Web Server or Discord Bot!
     if (interp.webServer && interp.webServer.routes.length > 0) {
       activateWebSimulator(interp);
       appendTermLine(
         `[ENG Web Server] Listening on simulated http://localhost:${interp.webServer.port} with ${interp.webServer.routes.length} route(s).`,
         'term-success'
       );
-      appendTermLine('Tip: Test your routes live in the SIMULATOR tab!', 'term-meta');
       switchPanel('simulator');
     } else if (interp.discordBot && interp.discordBot.handlers.length > 0) {
       activateDiscordSimulator(interp);
@@ -636,24 +894,131 @@ async function runCurrentFile() {
         `[ENG Discord Bot] Ready in Simulator with ${interp.discordBot.handlers.length} chat handler(s).`,
         'term-success'
       );
-      appendTermLine('Tip: Chat with your bot live in the SIMULATOR tab!', 'term-meta');
       switchPanel('simulator');
+    } else if (drewToCanvas) {
+      appendTermLine(`Canvas rendered in ${elapsed}ms`, 'term-success');
+      switchPanel('canvas');
     } else {
       appendTermLine(`Finished in ${elapsed}ms`, 'term-success');
     }
   } catch (err) {
+    setDebugHighlight(null);
     if (err instanceof EngStopSignal) {
       appendTermLine('Program stopped by user.', 'term-meta');
     } else if (err instanceof EngError) {
+      switchPanel('terminal');
       appendTermLine(err.formatFriendly(), 'term-error');
     } else {
+      switchPanel('terminal');
       appendTermLine(`Unexpected error: ${err.message || err}`, 'term-error');
     }
   } finally {
     state.currentInterp = null;
     state.pendingInputResolve = null;
+    state.pendingStepResolve = null;
     $('terminal-input-row').classList.add('hidden');
-    setRunningUI(false, 'Ready');
+    setRunningUI(false, false, 'Ready');
+  }
+}
+
+function stepNext() {
+  if (state.pendingStepResolve) {
+    const r = state.pendingStepResolve;
+    state.pendingStepResolve = null;
+    r();
+  }
+}
+
+function stepContinueAll() {
+  state.stepContinue = true;
+  setDebugHighlight(null);
+  $('btn-step-next').classList.add('hidden');
+  $('btn-step-continue').classList.add('hidden');
+  stepNext();
+}
+
+// ---------------------------------------------------------------------------
+// Interactive ENG Lessons
+// ---------------------------------------------------------------------------
+
+function renderLessonsSidebar() {
+  $('learn-progress').textContent = `${state.completedLessons.size} / ${LESSONS.length}`;
+  const container = $('learn-content');
+  container.innerHTML = LESSONS.map((lesson) => {
+    const done = state.completedLessons.has(lesson.id);
+    return `
+      <div class="lesson-card ${done ? 'done' : ''}" id="card-${lesson.id}">
+        <div class="lesson-head">
+          <h3>${escapeHtml(lesson.title)}</h3>
+          ${done ? '<span class="lesson-status">Done</span>' : ''}
+        </div>
+        <p>${escapeHtml(lesson.goal)}</p>
+        <div class="lesson-actions">
+          <button class="mini-btn btn-lesson-load" data-id="${lesson.id}">Load Starter</button>
+          <button class="mini-btn btn-lesson-check" data-id="${lesson.id}">Check Solution</button>
+        </div>
+        <div class="lesson-feedback" id="fb-${lesson.id}"></div>
+      </div>`;
+  }).join('');
+
+  container.querySelectorAll('.btn-lesson-load').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const lesson = LESSONS.find((l) => l.id === btn.dataset.id);
+      if (!lesson) return;
+      const fname = `${lesson.id}.eng`;
+      state.files[fname] = lesson.starter;
+      saveFiles();
+      openFile(fname);
+      showToast(`Loaded ${lesson.title}`);
+    });
+  });
+
+  container.querySelectorAll('.btn-lesson-check').forEach((btn) => {
+    btn.addEventListener('click', () => checkLesson(btn.dataset.id));
+  });
+}
+
+async function checkLesson(lessonId) {
+  const lesson = LESSONS.find((l) => l.id === lessonId);
+  const fb = $(`fb-${lessonId}`);
+  if (!lesson || !fb) return;
+
+  const output = [];
+  try {
+    const prog = parseSource(getEditorValue());
+    const interp = new EngInterpreter({
+      outputFn: (m) => output.push(m),
+      sleepFn: async () => {},
+      resolveImportFn: resolveWorkspaceImport,
+    });
+    await interp.execute(prog);
+
+    const res = lesson.validate({
+      output,
+      env: interp.globalEnv,
+      canvasCommands: interp.canvasCommands,
+    });
+
+    if (res === true) {
+      state.completedLessons.add(lesson.id);
+      saveCompletedLessons();
+      renderLessonsSidebar();
+      const newFb = $(`fb-${lessonId}`);
+      if (newFb) {
+        newFb.className = 'lesson-feedback ok';
+        newFb.textContent = 'Passed! Great job!';
+      }
+      playEngSound('win');
+      showToast(`Completed ${lesson.title}!`);
+    } else {
+      fb.className = 'lesson-feedback err';
+      fb.textContent = String(res);
+      playEngSound('error');
+    }
+  } catch (err) {
+    fb.className = 'lesson-feedback err';
+    fb.textContent = err instanceof EngError ? err.engMessage : String(err);
+    playEngSound('error');
   }
 }
 
@@ -713,7 +1078,7 @@ async function handleReplSubmit(line) {
   appendReplLine(`eng> ${trimmed}`, 'term-prompt');
 
   if (trimmed.toLowerCase() === 'reset' || trimmed.toLowerCase() === 'clear') {
-    state.replInterp = new EngInterpreter({ outputFn: (m) => appendReplLine(m) });
+    state.replInterp = createBaseInterpreter((m) => appendReplLine(m));
     if (trimmed.toLowerCase() === 'clear') {
       $('repl-output').innerHTML = '';
     } else {
@@ -915,7 +1280,7 @@ function renderGuideSidebar() {
 
 function switchSidebarView(viewName) {
   const sidebar = $('sidebar');
-  const activeBtn = document.querySelector(`.activity-btn.active`);
+  const activeBtn = document.querySelector('.activity-btn.active');
 
   if (activeBtn && activeBtn.dataset.view === viewName && !sidebar.classList.contains('collapsed')) {
     sidebar.classList.add('collapsed');
@@ -967,12 +1332,20 @@ function applyEditorSettings() {
   $('setting-wordwrap').checked = state.settings.wordWrap;
   $('setting-minimap').checked = state.settings.minimap;
   $('setting-autocheck').checked = state.settings.autoCheck;
+  $('setting-touchbar').checked = state.settings.touchBar;
+  $('touch-bar').classList.toggle('hidden', !state.settings.touchBar);
 
   if (state.editor) {
     state.editor.updateOptions({
       fontSize: state.settings.fontSize,
       wordWrap: state.settings.wordWrap ? 'on' : 'off',
       minimap: { enabled: state.settings.minimap },
+    });
+  }
+  if (state.editor2) {
+    state.editor2.updateOptions({
+      fontSize: state.settings.fontSize,
+      wordWrap: state.settings.wordWrap ? 'on' : 'off',
     });
   }
   saveSettings();
@@ -987,13 +1360,18 @@ let paletteFiltered = [];
 
 function getPaletteCommands() {
   const cmds = [
-    { label: 'ENG: Run Current File', shortcut: 'Ctrl+Enter', action: () => runCurrentFile() },
+    { label: 'ENG: Run Current File', shortcut: 'Ctrl+Enter', action: () => runCurrentFile(false) },
+    { label: 'ENG: Step-by-Step Visual Debugger', shortcut: '', action: () => runCurrentFile(true) },
     { label: 'ENG: Check Syntax (eng check)', shortcut: '', action: () => runLiveCheck(true) },
+    { label: 'ENG: Export as Standalone HTML App', shortcut: '', action: () => handleExportApp() },
     { label: 'File: New .eng File', shortcut: '', action: () => createNewFile() },
     { label: 'File: Save Current File', shortcut: 'Ctrl+S', action: () => saveCurrentFile() },
     { label: 'File: Download Current .eng File', shortcut: '', action: () => downloadCurrentFile() },
     { label: 'Share: Copy Shareable Program Link', shortcut: '', action: () => shareCurrentFile() },
+    { label: 'View: Interactive ENG Lessons', shortcut: '', action: () => switchSidebarView('learn') },
     { label: 'View: Open ENG Language Guide', shortcut: '', action: () => switchSidebarView('guide') },
+    { label: 'View: Toggle Split Editor (Side-by-Side)', shortcut: '', action: () => toggleSplitEditor() },
+    { label: 'View: Open Canvas Drawing Panel', shortcut: '', action: () => switchPanel('canvas') },
     { label: 'View: Open Interactive ENG REPL', shortcut: '', action: () => switchPanel('repl') },
     { label: 'View: Toggle Sidebar', shortcut: 'Ctrl+B', action: () => $('sidebar').classList.toggle('collapsed') },
     { label: 'View: Toggle Bottom Panel', shortcut: 'Ctrl+`', action: () => $('bottom-panel').classList.toggle('collapsed') },
@@ -1047,7 +1425,7 @@ function renderPaletteList(query) {
 }
 
 // ---------------------------------------------------------------------------
-// File Download / Upload / Share
+// File Download / Upload / Share / Export Standalone App
 // ---------------------------------------------------------------------------
 
 function downloadCurrentFile() {
@@ -1057,6 +1435,15 @@ function downloadCurrentFile() {
   a.download = state.activeFile.split('/').pop();
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+async function handleExportApp() {
+  try {
+    await exportStandaloneHtml(state.activeFile, getEditorValue());
+    showToast('Exported standalone HTML app!');
+  } catch (err) {
+    showToast(`Export failed: ${err.message || err}`);
+  }
 }
 
 function shareCurrentFile() {
@@ -1080,7 +1467,6 @@ function shareCurrentFile() {
 // ---------------------------------------------------------------------------
 
 function initSashes() {
-  // Sidebar resize
   const sashSidebar = $('sash-sidebar');
   const sidebar = $('sidebar');
   sashSidebar.addEventListener('mousedown', (e) => {
@@ -1099,7 +1485,6 @@ function initSashes() {
     window.addEventListener('mouseup', onUp);
   });
 
-  // Bottom panel resize
   const sashPanel = $('sash-panel');
   const panel = $('bottom-panel');
   sashPanel.addEventListener('mousedown', (e) => {
@@ -1125,17 +1510,41 @@ function initSashes() {
 // ---------------------------------------------------------------------------
 
 function bindEvents() {
-  // Titlebar actions
-  $('btn-run').addEventListener('click', runCurrentFile);
+  $('btn-run').addEventListener('click', () => runCurrentFile(false));
+  $('btn-debug').addEventListener('click', () => runCurrentFile(true));
+  $('btn-step-next').addEventListener('click', stepNext);
+  $('btn-step-continue').addEventListener('click', stepContinueAll);
   $('btn-stop').addEventListener('click', stopRunning);
   $('btn-check').addEventListener('click', () => runLiveCheck(true));
+  $('btn-export-app').addEventListener('click', handleExportApp);
   $('btn-share').addEventListener('click', shareCurrentFile);
   $('btn-theme').addEventListener('click', () =>
     applyTheme(state.settings.theme === 'dark' ? 'light' : 'dark')
   );
   $('btn-command-palette').addEventListener('click', openPalette);
   $('btn-new-file-top').addEventListener('click', () => createNewFile());
+  $('btn-toggle-learn-top').addEventListener('click', () => switchSidebarView('learn'));
   $('btn-toggle-guide-top').addEventListener('click', () => switchSidebarView('guide'));
+
+  // Split editor
+  $('btn-split-editor').addEventListener('click', () => toggleSplitEditor());
+  $('btn-close-split').addEventListener('click', () => toggleSplitEditor(false));
+  $('split-file-select').addEventListener('change', (e) => {
+    state.splitFile = e.target.value;
+    if (state.editor2) {
+      state.suppressChange2 = true;
+      state.editor2.setValue(state.files[state.splitFile] || '');
+      state.suppressChange2 = false;
+    }
+  });
+
+  // Mobile / iPad Quick-Insert Touch Bar
+  document.querySelectorAll('.touch-key').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const snippet = btn.dataset.insert;
+      insertAtCursor(snippet, false);
+    });
+  });
 
   // Activity bar
   document.querySelectorAll('.activity-btn').forEach((btn) => {
@@ -1183,6 +1592,10 @@ function bindEvents() {
     state.settings.autoCheck = e.target.checked;
     applyEditorSettings();
   });
+  $('setting-touchbar').addEventListener('change', (e) => {
+    state.settings.touchBar = e.target.checked;
+    applyEditorSettings();
+  });
   $('btn-reset-workspace').addEventListener('click', () => {
     if (!window.confirm('Reset all workspace files to the default ENG examples?')) return;
     state.files = { ...DEFAULT_FILES };
@@ -1205,6 +1618,8 @@ function bindEvents() {
     const activeTab = document.querySelector('.panel-tab.active')?.dataset.panel;
     if (activeTab === 'repl') {
       $('repl-output').innerHTML = '';
+    } else if (activeTab === 'canvas') {
+      renderCanvasOp($('eng-canvas'), { cmd: 'clear', args: {} });
     } else {
       $('terminal-output').innerHTML = '';
     }
@@ -1283,10 +1698,14 @@ function bindEvents() {
       openPalette();
     } else if (mod && e.key === 'Enter') {
       e.preventDefault();
-      runCurrentFile();
+      runCurrentFile(false);
     } else if (e.key === 'F5') {
       e.preventDefault();
-      runCurrentFile();
+      if (state.isStepping) stepContinueAll();
+      else runCurrentFile(false);
+    } else if (e.key === 'F10' && state.isStepping) {
+      e.preventDefault();
+      stepNext();
     } else if (mod && e.key.toLowerCase() === 'b') {
       e.preventDefault();
       $('sidebar').classList.toggle('collapsed');
@@ -1315,6 +1734,7 @@ renderFileTree();
 renderTabs();
 renderBreadcrumbs();
 renderGuideSidebar();
+renderLessonsSidebar();
 initSashes();
 bindEvents();
 initMonaco();

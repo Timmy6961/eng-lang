@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ENG Studio — Plain-English Programming IDE</title>
-  <meta name="description" content="Write and run ENG — the plain-English programming language — right in your browser with a full VS Code-style IDE, live terminal, REPL, and Web/Discord simulator." />
+  <meta name="description" content="Write and run ENG — the plain-English programming language — right in your browser with a full VS Code-style IDE, visual step debugger, lessons, canvas graphics, REPL, and Web/Discord simulator." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23007ACC'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='700' font-size='13' fill='%23FFFFFF'%3EENG%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,6 +22,7 @@
         </div>
         <nav class="titlebar-menus" aria-label="Quick actions">
           <button id="btn-new-file-top" class="menu-btn" title="Create a new .eng file">New File</button>
+          <button id="btn-toggle-learn-top" class="menu-btn" title="Interactive ENG Lessons">Learn</button>
           <button id="btn-toggle-guide-top" class="menu-btn" title="Open ENG Language Cheat Sheet">Cheat Sheet</button>
           <a class="menu-btn" href="https://github.com/Timmy6961/eng-lang" target="_blank" rel="noopener noreferrer" title="View ENG on GitHub">GitHub</a>
         </nav>
@@ -40,15 +41,29 @@
           <svg class="icon-sm" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5-9-5.5z"/></svg>
           <span>Run</span>
         </button>
+        <button id="btn-debug" class="action-btn" title="Step-by-Step Visual Debugger">
+          <svg class="icon-sm" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 3v10l6-5-6-5zm7 0h2v10h-2V3z"/></svg>
+          <span class="hide-sm">Step</span>
+        </button>
+        <button id="btn-step-next" class="action-btn action-btn-step hidden" title="Execute next line (F10)">
+          <span>Next Line</span>
+        </button>
+        <button id="btn-step-continue" class="action-btn action-btn-run hidden" title="Continue running">
+          <span>Continue</span>
+        </button>
         <button id="btn-stop" class="action-btn action-btn-stop hidden" title="Stop running program">
           <svg class="icon-sm" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1"/></svg>
           <span>Stop</span>
         </button>
-        <button id="btn-check" class="action-btn" title="Check syntax (eng check)">
+        <button id="btn-check" class="action-btn hide-md" title="Check syntax (eng check)">
           <svg class="icon-sm" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0z"/></svg>
           <span class="hide-sm">Check</span>
         </button>
-        <button id="btn-share" class="action-btn" title="Copy shareable link to current program">
+        <button id="btn-export-app" class="action-btn hide-md" title="Export as standalone HTML app">
+          <svg class="icon-sm" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 10 4.5 6.5h2.25V2h2.5v4.5h2.25L8 10zM2.5 12h11v1.5h-11V12z"/></svg>
+          <span class="hide-sm">Export</span>
+        </button>
+        <button id="btn-share" class="action-btn hide-sm" title="Copy shareable link to current program">
           <svg class="icon-sm" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M11 2.5a2.5 2.5 0 1 1 .6 1.63l-5.14 2.94a2.5 2.5 0 0 1 0 1.86l5.14 2.94a2.5 2.5 0 1 1-.67 1.33l-5.14-2.94a2.5 2.5 0 1 1 0-4.52l5.14-2.94A2.5 2.5 0 0 1 11 2.5z"/></svg>
           <span class="hide-sm">Share</span>
         </button>
@@ -69,6 +84,9 @@
           </button>
           <button class="activity-btn" data-view="search" title="Search Across Files (Ctrl+Shift+F)" aria-label="Search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </button>
+          <button class="activity-btn" data-view="learn" title="Interactive ENG Lessons" aria-label="Learn ENG">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>
           </button>
           <button class="activity-btn" data-view="guide" title="ENG Language Guide & Cheat Sheet" aria-label="ENG Guide">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M8 7h8M8 11h6"/></svg>
@@ -119,6 +137,15 @@
           </div>
         </section>
 
+        <!-- Interactive Learn / Lessons View -->
+        <section id="view-learn" class="sidebar-view">
+          <div class="sidebar-header">
+            <span class="sidebar-title">INTERACTIVE LESSONS</span>
+            <span id="learn-progress" class="panel-badge">0 / 6</span>
+          </div>
+          <div id="learn-content" class="guide-content"></div>
+        </section>
+
         <!-- ENG Language Guide View -->
         <section id="view-guide" class="sidebar-view">
           <div class="sidebar-header">
@@ -156,6 +183,10 @@
               <input id="setting-autocheck" type="checkbox" checked />
               <span>Live Syntax Check</span>
             </label>
+            <label class="setting-toggle">
+              <input id="setting-touchbar" type="checkbox" />
+              <span>Show Quick-Insert Touch Bar</span>
+            </label>
             <div class="setting-divider"></div>
             <button id="btn-reset-workspace" class="secondary-btn">Reset Workspace to Defaults</button>
           </div>
@@ -170,7 +201,12 @@
         <!-- Tab Bar -->
         <div class="tabs-bar">
           <div id="tabs-list" class="tabs-list" role="tablist"></div>
-          <button id="btn-new-tab" class="tab-add-btn" title="New .eng File">+</button>
+          <div class="tabs-bar-right">
+            <button id="btn-split-editor" class="tab-tool-btn" title="Toggle Side-by-Side Split Editor" aria-label="Split Editor">
+              <svg class="icon-sm" viewBox="0 0 16 16" fill="currentColor"><path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h11A1.5 1.5 0 0 1 15 2.5v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 13.5v-11zM7.5 2.5h-5v11h5v-11zm1 0v11h5v-11h-5z"/></svg>
+            </button>
+            <button id="btn-new-tab" class="tab-add-btn" title="New .eng File">+</button>
+          </div>
         </div>
 
         <!-- Breadcrumb Bar -->
@@ -179,9 +215,31 @@
           <div class="breadcrumb-hint">Plain-English Programming Language (.eng)</div>
         </div>
 
-        <!-- Monaco Editor Container -->
-        <div id="editor-container" class="editor-container">
-          <div id="editor-loading" class="editor-loading">Loading ENG Studio Editor...</div>
+        <!-- Editors Split Wrapper -->
+        <div class="editors-split">
+          <div id="editor-container" class="editor-container">
+            <div id="editor-loading" class="editor-loading">Loading ENG Studio Editor...</div>
+          </div>
+          <!-- Secondary Split Editor Pane -->
+          <div id="split-pane" class="split-pane hidden">
+            <div class="split-pane-header">
+              <select id="split-file-select" class="ide-select split-select" aria-label="Secondary file"></select>
+              <button id="btn-close-split" class="small-icon-btn" title="Close Split View">×</button>
+            </div>
+            <div id="editor-container-2" class="editor-container"></div>
+          </div>
+        </div>
+
+        <!-- Mobile / iPad Quick-Insert Touch Bar -->
+        <div id="touch-bar" class="touch-bar hidden" role="toolbar" aria-label="Quick Insert Bar">
+          <button class="touch-key" data-insert="    ">Tab</button>
+          <button class="touch-key" data-insert='remember x is 0'>remember</button>
+          <button class="touch-key" data-insert='say ""'>say ""</button>
+          <button class="touch-key" data-insert="if x is greater than 0:&#10;    ">if ...:</button>
+          <button class="touch-key" data-insert="repeat 5 times:&#10;    ">repeat</button>
+          <button class="touch-key" data-insert="for each item in items:&#10;    ">for each</button>
+          <button class="touch-key" data-insert='ask "Question?" as answer'>ask</button>
+          <button class="touch-key" data-insert='draw a "blue" circle at 150, 100 with size 35'>draw</button>
         </div>
 
         <!-- Horizontal Sash (Bottom Panel Resize) -->
@@ -194,6 +252,10 @@
               <button class="panel-tab active" data-panel="terminal" role="tab">
                 TERMINAL
                 <span id="dot-running" class="status-dot hidden"></span>
+              </button>
+              <button class="panel-tab" data-panel="canvas" role="tab">
+                CANVAS
+                <span id="badge-canvas" class="panel-badge badge-accent hidden">LIVE</span>
               </button>
               <button class="panel-tab" data-panel="repl" role="tab">ENG REPL</button>
               <button class="panel-tab" data-panel="problems" role="tab">
@@ -210,7 +272,7 @@
               </button>
             </div>
             <div class="panel-actions">
-              <button id="btn-clear-panel" class="small-icon-btn" title="Clear Terminal / REPL" aria-label="Clear">
+              <button id="btn-clear-panel" class="small-icon-btn" title="Clear Terminal / REPL / Canvas" aria-label="Clear">
                 <svg viewBox="0 0 16 16" fill="currentColor"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/><path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/></svg>
               </button>
               <button id="btn-toggle-panel" class="small-icon-btn" title="Hide Panel (Ctrl+`)" aria-label="Hide Panel">
@@ -223,12 +285,20 @@
             <!-- Terminal View -->
             <div id="panel-terminal" class="panel-view active">
               <div id="terminal-output" class="terminal-output">
-                <div class="term-line term-meta">ENG Studio Ready — Press <strong>Run</strong> (or <strong>Ctrl+Enter</strong>) to execute the open .eng file.</div>
+                <div class="term-line term-meta">ENG Studio Ready — Press <strong>Run</strong> (Ctrl+Enter) or <strong>Step</strong> to debug line-by-line!</div>
               </div>
               <form id="terminal-input-row" class="terminal-input-row hidden">
                 <span id="terminal-prompt-label" class="term-prompt-label">&gt;</span>
                 <input id="terminal-input" type="text" class="term-input" autocomplete="off" placeholder="Type your answer and press Enter..." />
               </form>
+            </div>
+
+            <!-- Drawing Canvas View -->
+            <div id="panel-canvas" class="panel-view">
+              <div class="canvas-wrap">
+                <canvas id="eng-canvas" width="480" height="240"></canvas>
+                <div id="canvas-hint" class="empty-hint">Run <strong>examples/canvas_art.eng</strong> or use <code>draw a "blue" circle at 150, 100 with size 40</code> to paint here!</div>
+              </div>
             </div>
 
             <!-- Interactive REPL View -->
@@ -252,7 +322,7 @@
             <!-- Variables Inspector View -->
             <div id="panel-variables" class="panel-view">
               <div id="variables-list" class="variables-list">
-                <p class="empty-hint">Run a program to inspect its variables and values here.</p>
+                <p class="empty-hint">Run or step through a program to inspect its variables and values live.</p>
               </div>
             </div>
 
@@ -261,7 +331,6 @@
               <div id="simulator-empty" class="empty-hint">
                 Run <strong>examples/web_api.eng</strong> or <strong>examples/discord_bot.eng</strong> to test your ENG Web API routes or Discord Bot live right here!
               </div>
-              <!-- Web Server Simulator -->
               <div id="sim-web" class="sim-container hidden">
                 <div class="sim-bar">
                   <span class="sim-method">GET</span>
@@ -272,7 +341,6 @@
                 <div id="sim-web-routes" class="sim-pills"></div>
                 <div id="sim-web-log" class="sim-log"></div>
               </div>
-              <!-- Discord Bot Simulator -->
               <div id="sim-discord" class="sim-container hidden">
                 <div id="sim-discord-triggers" class="sim-pills"></div>
                 <div id="sim-discord-chat" class="sim-chat"></div>
@@ -292,7 +360,7 @@
     <footer id="statusbar" class="statusbar" role="contentinfo">
       <div class="statusbar-left">
         <a class="status-item" href="https://github.com/Timmy6961/eng-lang" target="_blank" rel="noopener noreferrer">
-          <svg class="icon-xs" viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0zm0 2.122a2.25 2.25 0 1 0-1.5 0v.878A2.25 2.25 0 0 0 5.75 8.5h1.5v2.128a2.251 2.251 0 1 0 1.5 0V8.5h1.5a2.25 2.25 0 0 0 2.25-2.25v-.878a2.25 2.25 0 1 0-1.5 0v.878a.75.75 0 0 1-.75.75h-4.5A.75.75 0 0 1 5 6.25v-.878zm3.75 7.378a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0zm3-8.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5z"/></svg>
+          <svg class="icon-xs" viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0zm0 2.122a2.25 2.25 0 1 0-1.5 0v.878A2.25 2.25 0 0 0 5.75 8.5h1.5v2.128a2.251 2.251 0 1 0 1.5 0V8.5h1.5a2.25 2.25 0 0 0 2.25-2.25v-.878a2.25 2.25 0 1 0-1.5 0v.878a.75.75 0 0 1-.75.75h-4.5A7.5 7.5 0 0 1 5 6.25v-.878zm3.75 7.378a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0zm3-8.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5z"/></svg>
           <span>main</span>
         </a>
         <button id="status-problems" class="status-item" title="Show Problems">

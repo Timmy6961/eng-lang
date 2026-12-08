@@ -44,6 +44,16 @@ from eng.ast_nodes import (
     WebRouteStmt,
     WhileStmt,
     AskStmt,
+    RecordLiteralExpr,
+    HelperExpr,
+    SetPropertyStmt,
+    ListTransformStmt,
+    ImportStmt,
+    SpeakStmt,
+    PlaySoundStmt,
+    CanvasCmdStmt,
+    StorageSaveStmt,
+    StorageLoadStmt,
 )
 from eng.errors import EngSyntaxError, suggest_phrasings
 
@@ -486,11 +496,118 @@ class Parser:
             val_expr = self._parse_expr(val_raw, strings, line_num, raw) if val_raw else None
             return ReturnStmt(line=line_num, raw=raw, value=val_expr)
 
+        # --- Multi-file import ---
+        m = re.match(r"^(?:use(?:\s+actions\s+from)?|import)\s+(.+)$", text)
+        if m:
+            return ImportStmt(line=line_num, raw=raw, path=self._parse_expr(m.group(1), strings, line_num, raw))
+
         # --- Output: say / print / show / display ---
         m = re.match(r"^(?:say|print|show|display)\s+(.+)$", text)
         if m:
             expr = self._parse_expr(m.group(1), strings, line_num, raw)
             return SayStmt(line=line_num, raw=raw, value=expr)
+
+        # --- Speech & Sound ---
+        m = re.match(r"^speak\s+(.+)$", text)
+        if m:
+            return SpeakStmt(line=line_num, raw=raw, value=self._parse_expr(m.group(1), strings, line_num, raw))
+
+        m = re.match(r"^play\s+(?:(?:a|an|the)\s+)?(.+?)\s+sound$", text)
+        if m:
+            return PlaySoundStmt(line=line_num, raw=raw, sound=self._parse_expr(m.group(1), strings, line_num, raw))
+
+        m = re.match(r"^play\s+sound\s+(.+)$", text)
+        if m:
+            return PlaySoundStmt(line=line_num, raw=raw, sound=self._parse_expr(m.group(1), strings, line_num, raw))
+
+        # --- Canvas Drawing ---
+        if text in {"clear the screen", "clear screen", "clear canvas"}:
+            return CanvasCmdStmt(line=line_num, raw=raw, cmd="clear", args={})
+
+        m = re.match(r"^set\s+(?:the\s+)?background\s+to\s+(.+)$", text)
+        if m:
+            return CanvasCmdStmt(
+                line=line_num,
+                raw=raw,
+                cmd="background",
+                args={"color": self._parse_expr(m.group(1), strings, line_num, raw)},
+            )
+
+        m = re.match(r"^draw\s+(?:a|an)\s+(.+?)\s+circle\s+at\s+(.+?),\s*(.+?)\s+with\s+(?:size|radius)\s+(.+)$", text)
+        if m:
+            return CanvasCmdStmt(
+                line=line_num,
+                raw=raw,
+                cmd="circle",
+                args={
+                    "color": self._parse_expr(m.group(1), strings, line_num, raw),
+                    "x": self._parse_expr(m.group(2), strings, line_num, raw),
+                    "y": self._parse_expr(m.group(3), strings, line_num, raw),
+                    "size": self._parse_expr(m.group(4), strings, line_num, raw),
+                },
+            )
+
+        m = re.match(r"^draw\s+(?:a|an)\s+(.+?)\s+(?:rectangle|rect|box)\s+at\s+(.+?),\s*(.+?)\s+with\s+width\s+(.+?)\s+and\s+height\s+(.+)$", text)
+        if m:
+            return CanvasCmdStmt(
+                line=line_num,
+                raw=raw,
+                cmd="rect",
+                args={
+                    "color": self._parse_expr(m.group(1), strings, line_num, raw),
+                    "x": self._parse_expr(m.group(2), strings, line_num, raw),
+                    "y": self._parse_expr(m.group(3), strings, line_num, raw),
+                    "width": self._parse_expr(m.group(4), strings, line_num, raw),
+                    "height": self._parse_expr(m.group(5), strings, line_num, raw),
+                },
+            )
+
+        m = re.match(r"^draw\s+(?:a|an)\s+(.+?)\s+line\s+from\s+(.+?),\s*(.+?)\s+to\s+(.+?),\s*(.+)$", text)
+        if m:
+            return CanvasCmdStmt(
+                line=line_num,
+                raw=raw,
+                cmd="line",
+                args={
+                    "color": self._parse_expr(m.group(1), strings, line_num, raw),
+                    "x1": self._parse_expr(m.group(2), strings, line_num, raw),
+                    "y1": self._parse_expr(m.group(3), strings, line_num, raw),
+                    "x2": self._parse_expr(m.group(4), strings, line_num, raw),
+                    "y2": self._parse_expr(m.group(5), strings, line_num, raw),
+                },
+            )
+
+        m = re.match(r"^draw\s+text\s+(.+?)\s+at\s+(.+?),\s*(.+?)(?:\s+in\s+(.+))?$", text)
+        if m:
+            return CanvasCmdStmt(
+                line=line_num,
+                raw=raw,
+                cmd="text",
+                args={
+                    "text": self._parse_expr(m.group(1), strings, line_num, raw),
+                    "x": self._parse_expr(m.group(2), strings, line_num, raw),
+                    "y": self._parse_expr(m.group(3), strings, line_num, raw),
+                    "color": self._parse_expr(m.group(4), strings, line_num, raw) if m.group(4) else LiteralExpr(value="#ffffff"),
+                },
+            )
+
+        # --- Persistent Storage ---
+        m = re.match(rf"^save\s+({IDENT})\s+(?:to|in)\s+storage$", text)
+        if m:
+            return StorageSaveStmt(line=line_num, raw=raw, key=m.group(1), value=VariableExpr(line=line_num, raw=raw, name=m.group(1)))
+
+        m = re.match(rf"^load\s+({IDENT})\s+from\s+storage$", text)
+        if m:
+            return StorageLoadStmt(line=line_num, raw=raw, key=m.group(1), target=m.group(1))
+
+        # --- List Transforms ---
+        m = re.match(rf"^sort\s+({IDENT})$", text)
+        if m:
+            return ListTransformStmt(line=line_num, raw=raw, op="sort", target=m.group(1))
+
+        m = re.match(rf"^reverse\s+({IDENT})$", text)
+        if m:
+            return ListTransformStmt(line=line_num, raw=raw, op="reverse", target=m.group(1))
 
         # --- Input: ask "<prompt>" and remember [it] as <var> / ask "<prompt>" as <var> ---
         m = re.match(rf"^ask\s+(.+?)\s+(?:and\s+remember(?:\s+it)?\s+as|as)\s+({IDENT})$", text)
@@ -529,6 +646,12 @@ class Parser:
                 name=m.group(2),
                 value=RandomItemExpr(line=line_num, raw=raw, collection=coll_expr),
             )
+
+        # --- Record Property Assignment ---
+        m = re.match(rf"^set\s+({IDENT})(?:'s\s+|\.)({IDENT})\s+to\s+(.+)$", text)
+        if m:
+            val = self._parse_expr(m.group(3), strings, line_num, raw)
+            return SetPropertyStmt(line=line_num, raw=raw, target=m.group(1), attr=m.group(2), value=val)
 
         # --- Variables & Memory ---
         # remember [that] <var> is <value>
@@ -755,9 +878,29 @@ class Parser:
         if self._is_wrapped_in_parens(text):
             return self._parse_expr(text[1:-1], strings, line_num, raw)
 
-        # Empty list
+        # Empty record / empty list
+        if text in {"an empty record", "empty record", "a record"}:
+            return RecordLiteralExpr(line=line_num, raw=raw, entries=[])
         if text in {"an empty list", "empty list", "a list"}:
             return ListLiteralExpr(line=line_num, raw=raw, items=[])
+
+        # Record literal: a record with name "Alex", health 100
+        m = re.match(r"^a\s+record\s+with\s+(.+)$", text)
+        if m:
+            raw_pairs = split_top_level(m.group(1), r",\s*(?:and\s+)?")
+            entries: list[tuple[str, Expression]] = []
+            for pair in raw_pairs:
+                if not pair:
+                    continue
+                pm = re.match(rf"^({IDENT})(?:\s+is|\s*:)\s+(.+)$", pair) or re.match(rf"^({IDENT})\s+(.+)$", pair)
+                if not pm:
+                    raise EngSyntaxError(
+                        f'Could not understand record field "{pair}". Try: a record with name "Alex", health 100',
+                        line_number=line_num,
+                        source_line=raw,
+                    )
+                entries.append((pm.group(1), self._parse_expr(pm.group(2), strings, line_num, raw)))
+            return RecordLiteralExpr(line=line_num, raw=raw, entries=entries)
 
         # List literal: a list of <item1>, <item2>, ...
         m = re.match(r"^a\s+list\s+of\s+(.+)$", text)
@@ -765,6 +908,23 @@ class Parser:
             raw_items = split_top_level(m.group(1), r",\s*(?:and\s+)?")
             items = [self._parse_expr(item, strings, line_num, raw) for item in raw_items if item]
             return ListLiteralExpr(line=line_num, raw=raw, items=items)
+
+        # Text & List Helpers
+        m = re.match(r"^(?:the\s+)?(?:length\s+of|how\s+many\s+items\s+(?:are\s+)?in)\s+(.+)$", text)
+        if m:
+            return HelperExpr(line=line_num, raw=raw, fn="length", target=self._parse_expr(m.group(1), strings, line_num, raw))
+        m = re.match(r"^(?:the\s+)?first\s+item\s+(?:of|in)\s+(.+)$", text)
+        if m:
+            return HelperExpr(line=line_num, raw=raw, fn="first", target=self._parse_expr(m.group(1), strings, line_num, raw))
+        m = re.match(r"^(?:the\s+)?last\s+item\s+(?:of|in)\s+(.+)$", text)
+        if m:
+            return HelperExpr(line=line_num, raw=raw, fn="last", target=self._parse_expr(m.group(1), strings, line_num, raw))
+        m = re.match(r"^(?:the\s+)?uppercase\s+of\s+(.+)$", text)
+        if m:
+            return HelperExpr(line=line_num, raw=raw, fn="upper", target=self._parse_expr(m.group(1), strings, line_num, raw))
+        m = re.match(r"^(?:the\s+)?lowercase\s+of\s+(.+)$", text)
+        if m:
+            return HelperExpr(line=line_num, raw=raw, fn="lower", target=self._parse_expr(m.group(1), strings, line_num, raw))
 
         # Random number expression: a random number between <min> and <max> / from <min> to <max>
         m = re.match(r"^(?:a\s+)?random\s+number\s+(?:between|from)\s+(.+?)\s+(?:and|to)\s+(.+)$", text)

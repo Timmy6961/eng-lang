@@ -238,3 +238,65 @@ class DiscordOnMessageStmt(Statement):
 @dataclass
 class ReplyWithStmt(Statement):
     value: Expression = field(default_factory=Expression)
+
+
+# ---------------------------------------------------------------------------
+# Extended Language Features (Records, Helpers, Canvas, Audio, Storage, Imports)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class RecordLiteralExpr(Expression):
+    entries: list[tuple[str, Expression]] = field(default_factory=list)
+
+
+@dataclass
+class HelperExpr(Expression):
+    fn: str = ""  # 'length', 'first', 'last', 'upper', 'lower'
+    target: Expression = field(default_factory=Expression)
+
+
+@dataclass
+class SetPropertyStmt(Statement):
+    target: str = ""
+    attr: str = ""
+    value: Expression = field(default_factory=Expression)
+
+
+@dataclass
+class ListTransformStmt(Statement):
+    op: str = ""  # 'sort' or 'reverse'
+    target: str = ""
+
+
+@dataclass
+class ImportStmt(Statement):
+    path: Expression = field(default_factory=Expression)
+
+
+@dataclass
+class SpeakStmt(Statement):
+    value: Expression = field(default_factory=Expression)
+
+
+@dataclass
+class PlaySoundStmt(Statement):
+    sound: Expression = field(default_factory=Expression)
+
+
+@dataclass
+class CanvasCmdStmt(Statement):
+    cmd: str = ""
+    args: dict[str, Expression] = field(default_factory=dict)
+
+
+@dataclass
+class StorageSaveStmt(Statement):
+    key: str = ""
+    value: Expression = field(default_factory=Expression)
+
+
+@dataclass
+class StorageLoadStmt(Statement):
+    key: str = ""
+    target: str = ""
+

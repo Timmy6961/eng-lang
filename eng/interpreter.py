@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import random
 import re
 import time
@@ -16,27 +17,37 @@ from eng.ast_nodes import (
     AssignStmt,
     BinaryOpExpr,
     BreakStmt,
+    CanvasCmdStmt,
     ComparisonExpr,
     DiscordConnectStmt,
     DiscordOnMessageStmt,
     Expression,
     ForEachStmt,
+    HelperExpr,
     HttpGetStmt,
     IfStmt,
+    ImportStmt,
     ListLiteralExpr,
+    ListTransformStmt,
     LiteralExpr,
     LogicalExpr,
+    PlaySoundStmt,
     Program,
     PropertyAccessExpr,
     RandomItemExpr,
     RandomNumberExpr,
+    RecordLiteralExpr,
     RepeatTimesStmt,
     ReplyWithStmt,
     ReturnStmt,
     SayStmt,
     SendBackStmt,
+    SetPropertyStmt,
+    SpeakStmt,
     StartWebServerStmt,
     Statement,
+    StorageLoadStmt,
+    StorageSaveStmt,
     StringExpr,
     UnaryOpExpr,
     UpdateVarStmt,
@@ -347,6 +358,82 @@ class Interpreter:
             val = self._eval_expr(stmt.value, env)
             raise _ReplySignal(val)
 
+        if isinstance(stmt, SetPropertyStmt):
+            obj = env.get(stmt.target, line=stmt.line, raw=stmt.raw)
+            if not isinstance(obj, dict):
+                raise EngRuntimeError(
+                    f'"{stmt.target}" is not a record, so I cannot set "{stmt.attr}" on it.',
+                    line_number=stmt.line,
+                    source_line=stmt.raw,
+                )
+            obj[stmt.attr] = self._eval_expr(stmt.value, env)
+            return
+
+        if isinstance(stmt, ListTransformStmt):
+            coll = env.get(stmt.target, line=stmt.line, raw=stmt.raw)
+            if not isinstance(coll, list):
+                raise EngRuntimeError(
+                    f'"{stmt.target}" must be a list to {stmt.op} it.',
+                    line_number=stmt.line,
+                    source_line=stmt.raw,
+                )
+            if stmt.op == "sort":
+                try:
+                    coll.sort()
+                except TypeError:
+                    coll.sort(key=format_value)
+            elif stmt.op == "reverse":
+                coll.reverse()
+            return
+
+        if isinstance(stmt, ImportStmt):
+            rel_path = format_value(self._eval_expr(stmt.path, env))
+            target_path = Path(rel_path)
+            if not target_path.exists():
+                raise EngRuntimeError(
+                    f'Could not find file "{rel_path}" to import.',
+                    line_number=stmt.line,
+                    source_line=stmt.raw,
+                )
+            imported_prog = parse_source(target_path.read_text(encoding="utf-8"), enable_ai=False)
+            self._exec_block(imported_prog.statements, self.global_env)
+            return
+
+        if isinstance(stmt, SpeakStmt):
+            text = format_value(self._eval_expr(stmt.value, env))
+            self.output_fn(f"[Speak] {text}")
+            return
+
+        if isinstance(stmt, PlaySoundStmt):
+            sound = format_value(self._eval_expr(stmt.sound, env))
+            self.output_fn(f"[Sound] {sound}")
+            return
+
+        if isinstance(stmt, CanvasCmdStmt):
+            evaluated = {k: self._eval_expr(v, env) for k, v in stmt.args.items()}
+            self.output_fn(f"[Canvas] {stmt.cmd} {evaluated}")
+            return
+
+        if isinstance(stmt, StorageSaveStmt):
+            val = self._eval_expr(stmt.value, env)
+            store_path = Path(".eng_storage.json")
+            data = json.loads(store_path.read_text(encoding="utf-8")) if store_path.exists() else {}
+            data[stmt.key] = val
+            store_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            return
+
+        if isinstance(stmt, StorageLoadStmt):
+            store_path = Path(".eng_storage.json")
+            data = json.loads(store_path.read_text(encoding="utf-8")) if store_path.exists() else {}
+            if stmt.key not in data:
+                raise EngRuntimeError(
+                    f'Nothing saved under "{stmt.key}" in storage yet.',
+                    line_number=stmt.line,
+                    source_line=stmt.raw,
+                )
+            env.set(stmt.target, data[stmt.key])
+            return
+
         raise EngRuntimeError(
             f"Unsupported statement type: {type(stmt).__name__}",
             line_number=stmt.line,
@@ -480,6 +567,40 @@ class Interpreter:
 
         if isinstance(expr, ListLiteralExpr):
             return [self._eval_expr(item, env) for item in expr.items]
+
+        if isinstance(expr, RecordLiteralExpr):
+            return {k: self._eval_expr(v, env) for k, v in expr.entries}
+
+        if isinstance(expr, HelperExpr):
+            target = self._eval_expr(expr.target, env)
+            if expr.fn == "length":
+                if isinstance(target, (list, str, dict)):
+                    return len(target)
+                raise EngRuntimeError(
+                    f'Cannot get length of "{format_value(target)}".',
+                    line_number=expr.line,
+                    source_line=expr.raw,
+                )
+            if expr.fn == "first":
+                if not isinstance(target, list) or not target:
+                    raise EngRuntimeError(
+                        "Cannot get first item because the list is empty or not a list.",
+                        line_number=expr.line,
+                        source_line=expr.raw,
+                    )
+                return target[0]
+            if expr.fn == "last":
+                if not isinstance(target, list) or not target:
+                    raise EngRuntimeError(
+                        "Cannot get last item because the list is empty or not a list.",
+                        line_number=expr.line,
+                        source_line=expr.raw,
+                    )
+                return target[-1]
+            if expr.fn == "upper":
+                return format_value(target).upper()
+            if expr.fn == "lower":
+                return format_value(target).lower()
 
         if isinstance(expr, RandomNumberExpr):
             lo = self._eval_expr(expr.low, env)
